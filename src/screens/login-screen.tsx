@@ -1,5 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
-import { useRef } from 'react';
+import { SymbolView } from 'expo-symbols';
+import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
@@ -23,6 +24,7 @@ import type { LoginCredentials } from '@/schemas';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const submitting = useRef(false);
   const {
     control, handleSubmit, reset, clearErrors, setError, setFocus,
@@ -45,6 +47,7 @@ export default function LoginScreen() {
     try {
       await signIn(credentials);
       reset();
+      setIsPasswordVisible(false);
       // Stack.Protected abre las rutas privadas cuando cambia la sesión.
     } catch (error) {
       setError('root.server', {
@@ -120,25 +123,44 @@ export default function LoginScreen() {
                 control={control}
                 name="password"
                 render={({ field }) => (
-                  <TextInput
-                    ref={field.ref}
-                    accessibilityLabel="Contraseña"
-                    autoCapitalize="none"
-                    autoComplete="current-password"
-                    autoCorrect={false}
-                    returnKeyType="done"
-                    editable={!isSubmitting}
-                    value={field.value}
-                    onBlur={field.onBlur}
-                    onChangeText={(value) => {
-                      field.onChange(value);
-                      clearFieldError('password');
-                    }}
-                    onSubmitEditing={() => void submit()}
-                    secureTextEntry
-                    style={[styles.input, errors.password && styles.invalidInput]}
-                    underlineColorAndroid="transparent"
-                  />
+                  <View>
+                    <TextInput
+                      ref={field.ref}
+                      accessibilityLabel="Contraseña"
+                      autoCapitalize="none"
+                      autoComplete="current-password"
+                      autoCorrect={false}
+                      returnKeyType="done"
+                      editable={!isSubmitting}
+                      value={field.value}
+                      onBlur={field.onBlur}
+                      onChangeText={(value) => {
+                        field.onChange(value);
+                        clearFieldError('password');
+                      }}
+                      onSubmitEditing={() => void submit()}
+                      secureTextEntry={!isPasswordVisible}
+                      style={[styles.input, styles.passwordInput, errors.password && styles.invalidInput]}
+                      underlineColorAndroid="transparent"
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={isPasswordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      accessibilityState={{ disabled: isSubmitting }}
+                      disabled={isSubmitting}
+                      onPress={() => setIsPasswordVisible((visible) => !visible)}
+                      style={({ pressed }) => [styles.passwordToggle, pressed && lectiioStyles.pressed]}>
+                      <SymbolView
+                        accessible={false}
+                        pointerEvents="none"
+                        name={isPasswordVisible
+                          ? { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' }
+                          : { ios: 'eye', android: 'visibility', web: 'visibility' }}
+                        size={22}
+                        tintColor={lectiioColors.secondary}
+                      />
+                    </Pressable>
+                  </View>
                 )}
               />
               {errors.password?.message && (
@@ -253,6 +275,18 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     color: lectiioColors.navy,
     fontSize: 16,
+  },
+  passwordInput: {
+    paddingRight: 60,
+  },
+  passwordToggle: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 4,
+    width: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   submit: {
     marginTop: 3,

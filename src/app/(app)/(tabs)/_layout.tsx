@@ -31,6 +31,7 @@ export default function MainTabsLayout() {
         tabBarLabelStyle: { fontSize: 11, lineHeight: 16, fontWeight: '600', flexShrink: 0 },
         sceneStyle: { backgroundColor: lectiioColors.canvas },
       }}>
+
       {Object.entries(mainSections).map(([name, section]) => (
         <Tabs.Screen
           key={name}
@@ -44,6 +45,7 @@ export default function MainTabsLayout() {
           }}
         />
       ))}
+
     </Tabs>
   );
 }

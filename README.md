@@ -216,6 +216,43 @@ Axios tiene un timeout de 15 segundos. Las consultas reintentan una sola vez ant
 o respuestas 5xx; los errores 4xx, cancelaciones y problemas de configuración no se reintentan.
 Las mutaciones tienen los reintentos desactivados.
 
+### Consultar los libros del usuario
+
+`src/api/user.ts` ofrece `getBooksForUser(userId, status?, signal?)` y el hook
+`useBooksForUser(userId, status?)`, exportados desde `@/api`. Usan
+`GET /users/{user_id}/books`; el cliente añade automáticamente el token Bearer.
+Usa el ID de `useAuth().user`: el backend permite consultar solo la propia cuenta.
+
+```tsx
+import { Text, View } from 'react-native';
+import { getApiErrorMessage, useBooksForUser } from '@/api';
+import { useAuth } from '@/auth/provider';
+
+export function MyBooks() {
+  const { user } = useAuth();
+  const { data: books = [], isLoading, error } = useBooksForUser(user?.id);
+
+  if (!user) return null;
+  if (isLoading) return <Text>Cargando libros…</Text>;
+  if (error) return <Text>{getApiErrorMessage(error)}</Text>;
+
+  return (
+    <View>
+      {books.length === 0 && <Text>Aún no tienes libros.</Text>}
+      {books.map((entry) => <Text key={entry.id}>{entry.book.title}</Text>)}
+    </View>
+  );
+}
+```
+
+Para obtener solo lecturas actuales, usa `useBooksForUser(user?.id, 'reading')`.
+También se admiten `want_to_read`, `finished` y `abandoned`.
+La consulta espera un ID válido y separa la caché por usuario y filtro mediante
+`['users', userId, 'books', status ?? null]`. La señal de React Query cancela la petición Axios.
+`entry.id` identifica la entrada de biblioteca (`user_book_id`); `entry.book.id` identifica
+el libro del catálogo. Las fechas se reciben como cadenas y `UserBook` incluye estado,
+páginas, porcentaje de progreso, valoración y reseña.
+
 ### Errores globales y expiración de sesión
 
 El interceptor de respuesta rechaza los errores con `ApiError`, que expone `message`,

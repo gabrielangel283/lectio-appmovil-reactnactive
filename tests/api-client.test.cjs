@@ -59,7 +59,7 @@ function setup(t, platform = 'android') {
   queryClient.clear = () => { state.clears++; clear(); };
   t.after(clear);
   apiClient.defaults.baseURL = 'https://api.example.test/api/v1';
-  return { state, apiClient, queryClient, tokenStore, ...api('auth'), ...api('errors') };
+  return { state, apiClient, queryClient, tokenStore, ...api('auth'), ...api('errors'), ...api('user') };
 }
 
 function httpError(status, data = {}) {
@@ -280,6 +280,64 @@ test('una URL ausente se informa como error de configuración', async (t) => {
   apiClient.defaults.baseURL = undefined;
   await assert.rejects(apiClient.get('/books'), { code: 'CONFIGURATION_ERROR' });
   assert.equal(state.reads, 0);
+});
+
+test('lista los libros del usuario con Bearer, filtro y señal de cancelación', async (t) => {
+  const { apiClient, getBooksForUser } = setup(t);
+  const controller = new AbortController();
+  const library = [{ id: 10, book: { id: 20, title: 'Libro de prueba' }, status: 'reading' }];
+  apiClient.defaults.adapter = async (config) => {
+    assert.equal(config.url, '/users/7/books');
+    assert.equal(config.headers.get('Authorization'), 'Bearer test-token');
+    assert.deepEqual(config.params, { status: 'reading' });
+    assert.equal(config.signal, controller.signal);
+    return { status: 200, data: library, config, headers: {}, statusText: 'OK' };
+  };
+
+  assert.deepEqual(await getBooksForUser(7, 'reading', controller.signal), library);
+});
+
+test('permite consultar la biblioteca sin filtro y devuelve una lista vacía', async (t) => {
+  const { apiClient, getBooksForUser } = setup(t);
+  apiClient.defaults.adapter = async (config) => {
+    assert.equal(config.url, '/users/7/books');
+    assert.equal(config.params, undefined);
+    return { status: 200, data: [], config, headers: {}, statusText: 'OK' };
+  };
+
+  assert.deepEqual(await getBooksForUser(7), []);
+});
+
+test('rechaza IDs de usuario inválidos antes de consultar la API', async (t) => {
+  const { state, getBooksForUser } = setup(t);
+  for (const userId of [undefined, null, 0, -1, 1.5, NaN, Infinity, 2147483648]) {
+    await assert.rejects(getBooksForUser(userId), { message: 'Introduce un ID de usuario válido.' });
+  }
+  assert.equal(state.reads, 0);
+});
+
+test('propaga el 404 de una biblioteca ajena sin cerrar la sesión', async (t) => {
+  const { apiClient, state, getBooksForUser, ApiError } = setup(t);
+  apiClient.defaults.adapter = httpError(404, { detail: 'Usuario no encontrado.' });
+
+  await assert.rejects(getBooksForUser(2), (error) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.status, 404);
+    return true;
+  });
+  assert.equal(state.token, 'test-token');
+  assert.equal(state.clears, 0);
+});
+
+test('cancela la consulta de biblioteca antes de enviar una petición abortada', async (t) => {
+  const { apiClient, getBooksForUser } = setup(t);
+  const controller = new AbortController();
+  controller.abort();
+  let requests = 0;
+  apiClient.defaults.adapter = async () => { requests++; throw new Error('No debe enviarse'); };
+
+  await assert.rejects(getBooksForUser(7, undefined, controller.signal), CanceledError);
+  assert.equal(requests, 0);
 });
 
 test('normaliza cuerpos inesperados y mensajes de error sin exponer el cuerpo completo', (t) => {

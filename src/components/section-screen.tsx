@@ -1,17 +1,19 @@
 import { StatusBar } from 'expo-status-bar';
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type SymbolViewProps } from 'expo-symbols';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { lectiioColors } from '@/constants/lectiio';
+import { ReactNode } from 'react';
 
 type SectionScreenProps = {
   title: string;
   description: string;
   icon: SymbolViewProps['name'];
+  children?: ReactNode;
 };
 
-export function SectionScreen({ title, description, icon }: SectionScreenProps) {
+export function SectionScreen({ title, description, icon, children }: SectionScreenProps) {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <StatusBar style="dark" />
@@ -20,13 +22,8 @@ export function SectionScreen({ title, description, icon }: SectionScreenProps) 
         <Text accessibilityRole="header" style={styles.title}>
           {title}
         </Text>
-        <View style={styles.placeholder}>
-          <View style={styles.icon}>
-            <SymbolView name={icon} size={32} tintColor={lectiioColors.blue} />
-          </View>
-          <Text style={styles.description}>{description}</Text>
-          <Text style={styles.caption}>Próximamente</Text>
-        </View>
+
+        {children}
       </ScrollView>
     </SafeAreaView>
   );
