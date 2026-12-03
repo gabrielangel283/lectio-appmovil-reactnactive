@@ -1,7 +1,9 @@
+import type { LoginCredentials } from '../schemas/login';
+
 import { apiClient } from './client';
 import { ApiError } from './errors';
 
-export type LoginCredentials = { email: string; password: string };
+export type { LoginCredentials } from '../schemas/login';
 
 export type User = {
   id: number;

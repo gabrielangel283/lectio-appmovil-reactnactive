@@ -1,5 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
-import { type ComponentRef, useRef, useState } from 'react';
+import { useRef } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
   Keyboard,
@@ -18,35 +19,46 @@ import { getApiErrorMessage } from '@/api/errors';
 import { useAuth } from '@/auth/provider';
 import { ReadingBook } from '@/components/reading-book';
 import { lectiioColors, lectiioStyles } from '@/constants/lectiio';
+import { loginResolver } from '@/resolvers/login';
+import type { LoginCredentials } from '@/schemas';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
-  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const {
+    control, handleSubmit, reset, clearErrors, setError, setFocus,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginCredentials>({
+    defaultValues: { email: '', password: '' },
+    resolver: loginResolver,
+  });
 
-  async function enterApp() {
+  function clearFieldError(field: keyof LoginCredentials) {
+    clearErrors(field);
+    clearErrors('root.server');
+  }
+
+  async function enterApp(credentials: LoginCredentials) {
     if (submitting.current) return;
     Keyboard.dismiss();
-    setErrorMessage(null);
-    if (!email.trim() || !password) {
-      setErrorMessage('Ingresa tu correo y contraseña.');
-      return;
-    }
+    clearErrors('root.server');
     submitting.current = true;
-    setIsSubmitting(true);
     try {
-      await signIn({ email: email.trim(), password });
+      await signIn(credentials);
+      reset();
       // Stack.Protected abre las rutas privadas cuando cambia la sesión.
     } catch (error) {
-      setErrorMessage(getApiErrorMessage(error));
+      setError('root.server', {
+        type: 'server',
+        message: getApiErrorMessage(error),
+      });
     } finally {
       submitting.current = false;
-      setIsSubmitting(false);
     }
+  }
+
+  function submit() {
+    return handleSubmit(enterApp)();
   }
 
   return (
@@ -67,51 +79,80 @@ export default function LoginScreen() {
 
             <View style={styles.field}>
               <Text style={styles.label}>Correo electrónico</Text>
-              <TextInput
-                accessibilityLabel="Correo electrónico"
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                keyboardType="email-address"
-                editable={!isSubmitting}
-                value={email}
-                onChangeText={setEmail}
-                onSubmitEditing={() => passwordInput.current?.focus()}
-                placeholder="nombre@ejemplo.com"
-                placeholderTextColor={lectiioColors.secondary}
-                returnKeyType="next"
-                style={styles.input}
-                submitBehavior="submit"
-                underlineColorAndroid="transparent"
+              <Controller
+                control={control}
+                name="email"
+                render={({ field }) => (
+                  <TextInput
+                    ref={field.ref}
+                    accessibilityLabel="Correo electrónico"
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    editable={!isSubmitting}
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    onChangeText={(value) => {
+                      field.onChange(value);
+                      clearFieldError('email');
+                    }}
+                    onSubmitEditing={() => setFocus('password')}
+                    placeholder="nombre@ejemplo.com"
+                    placeholderTextColor={lectiioColors.secondary}
+                    returnKeyType="next"
+                    style={[styles.input, errors.email && styles.invalidInput]}
+                    submitBehavior="submit"
+                    underlineColorAndroid="transparent"
+                  />
+                )}
               />
+              {errors.email?.message && (
+                <Text accessibilityRole="alert" style={styles.error}>{errors.email.message}</Text>
+              )}
             </View>
 
             <View style={styles.field}>
               <Text style={styles.label}>Contraseña</Text>
-              <TextInput
-                ref={passwordInput}
-                accessibilityLabel="Contraseña"
-                autoCapitalize="none"
-                autoComplete="current-password"
-                autoCorrect={false}
-                returnKeyType="done"
-                editable={!isSubmitting}
-                value={password}
-                onChangeText={setPassword}
-                onSubmitEditing={() => void enterApp()}
-                secureTextEntry
-                style={styles.input}
-                underlineColorAndroid="transparent"
+              <Controller
+                control={control}
+                name="password"
+                render={({ field }) => (
+                  <TextInput
+                    ref={field.ref}
+                    accessibilityLabel="Contraseña"
+                    autoCapitalize="none"
+                    autoComplete="current-password"
+                    autoCorrect={false}
+                    returnKeyType="done"
+                    editable={!isSubmitting}
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    onChangeText={(value) => {
+                      field.onChange(value);
+                      clearFieldError('password');
+                    }}
+                    onSubmitEditing={() => void submit()}
+                    secureTextEntry
+                    style={[styles.input, errors.password && styles.invalidInput]}
+                    underlineColorAndroid="transparent"
+                  />
+                )}
               />
+              {errors.password?.message && (
+                <Text accessibilityRole="alert" style={styles.error}>{errors.password.message}</Text>
+              )}
             </View>
 
-            {errorMessage && <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text>}
+            {errors.root?.server?.message && (
+              <Text accessibilityRole="alert" style={styles.error}>{errors.root.server.message}</Text>
+            )}
 
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
               disabled={isSubmitting}
-              onPress={() => void enterApp()}
+              onPress={() => void submit()}
               style={({ pressed }) => [
                 lectiioStyles.button,
                 styles.submit,
@@ -211,6 +252,9 @@ const styles = StyleSheet.create({
   submit: {
     marginTop: 3,
     backgroundColor: lectiioColors.navy,
+  },
+  invalidInput: {
+    borderColor: '#B42318',
   },
   error: {
     color: '#B42318',

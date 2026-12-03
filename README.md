@@ -66,6 +66,12 @@ permanecen bloqueadas; un fallo de red no borra el token guardado.
 
 ## API, consultas y caché
 
+La validación de formularios vive en `src/schemas/`. `loginSchema`, en `login.ts`,
+valida correo y contraseña con Zod; `LoginCredentials` se infiere del mismo esquema.
+El login valida antes de enviar y muestra los errores junto a cada campo. El correo
+se recorta; la contraseña se conserva exactamente como se escribió, es obligatoria
+y admite hasta 72 bytes UTF-8, igual que el backend.
+
 La configuración está en `src/api/`: `client.ts` configura el entorno y timeout,
 crea la instancia Axios y registra los interceptores; `errors.ts` estandariza los errores de FastAPI,
 `query-client.ts` configura la caché, `provider.tsx` sincroniza conectividad y foco,
