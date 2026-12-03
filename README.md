@@ -25,13 +25,53 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Navegación interna
+
+El flujo sin sesión es bienvenida (`/`) → login (`/login`). El login llama a
+`POST /api/v1/auth/login`; al recibir y guardar un token válido se habilita Inicio (`/inicio`).
+Al abrir la app se restaura el token y se verifica con `GET /api/v1/auth/me` antes de
+mostrar las rutas privadas. Mientras se verifica se muestra una pantalla de carga.
+
+`src/app/` contiene únicamente rutas y layouts. Las interfaces están en `src/screens/`;
+los archivos de ruta reexportan su pantalla correspondiente. Las cuatro secciones comparten
+una barra inferior:
+
+| Ruta | Archivo de ruta | Interfaz |
+| --- | --- | --- |
+| `/` | `src/app/index.tsx` | `src/screens/welcome-screen.tsx` |
+| `/login` | `src/app/login.tsx` | `src/screens/login-screen.tsx` |
+| `/inicio` | `src/app/(tabs)/inicio.tsx` | `src/screens/home-screen.tsx` |
+| `/biblioteca` | `src/app/(tabs)/biblioteca.tsx` | `src/screens/library-screen.tsx` |
+| `/estadisticas` | `src/app/(tabs)/estadisticas.tsx` | `src/screens/statistics-screen.tsx` |
+| `/perfil` | `src/app/(tabs)/perfil.tsx` | `src/screens/profile-screen.tsx` |
+
+`src/app/_layout.tsx` registra los `Stack.Screen` y su protección con `Stack.Protected`:
+login y bienvenida solo están disponibles sin sesión; `(tabs)` y `/explore` requieren sesión.
+Los enlaces directos a rutas privadas sin sesión llevan a `/login`. Al cerrar o invalidar la
+sesión, las rutas privadas salen del historial y no se pueden recuperar con Atrás.
+La navegación entre las cuatro secciones está en `src/app/(tabs)/_layout.tsx`.
+`src/constants/main-sections.ts` centraliza sus nombres e iconos provisionales. Las interfaces
+usan `src/components/section-screen.tsx`, que puedes reemplazar con su contenido definitivo.
+La barra inferior solo aparece dentro de estas cuatro secciones. La ruta anterior `/explore`
+redirige a Biblioteca. El botón Atrás de Android vuelve a Inicio desde las otras pestañas.
+
+`src/auth/provider.tsx` expone `useAuth()` con `user`, `isAuthenticated`, `isLoading`, `signIn` y `signOut`.
+`signIn` guarda el token y publica el usuario devuelto por el login en el contexto.
+Al restaurar la sesión, `/auth/me` recupera el usuario; cerrar o invalidar la sesión lo limpia.
+Las pantallas pueden consultar sus datos con `const { user } = useAuth()`.
+`src/auth/token-store.ts` centraliza el token y notifica sus cambios al proveedor. En Android/iOS
+se persiste en SecureStore; en web solo vive en memoria y se pierde al recargar la página.
+Si la restauración no se puede verificar (por ejemplo, sin conexión), las rutas privadas
+permanecen bloqueadas; un fallo de red no borra el token guardado.
+
 ## API, consultas y caché
 
-La configuración está en `src/api/`: `config.ts` contiene el entorno y timeout,
-`client.ts` crea la instancia Axios, `errors.ts` extrae mensajes de FastAPI,
+La configuración está en `src/api/`: `client.ts` configura el entorno y timeout,
+crea la instancia Axios y registra los interceptores; `errors.ts` estandariza los errores de FastAPI,
 `query-client.ts` configura la caché, `provider.tsx` sincroniza conectividad y foco,
 y `books.ts` contiene la consulta de ejemplo. `index.ts` exporta las interfaces públicas.
-El proveedor ya está montado en el layout raíz; las pantallas actuales no hacen solicitudes nuevas.
+Los proveedores ya están montados en el layout raíz. El login y la restauración de sesión
+usan los endpoints de autenticación; las cuatro secciones básicas todavía no consultan datos.
 
 ### Configurar la dirección del backend
 
@@ -116,8 +156,45 @@ En web se conserva la detección del navegador; en Android/iOS se usan AppState 
 
 Axios tiene un timeout de 15 segundos. Las consultas reintentan una sola vez ante errores de red
 o respuestas 5xx; los errores 4xx, cancelaciones y problemas de configuración no se reintentan.
-Las mutaciones tienen los reintentos desactivados. La autenticación y persistencia no están incluidas;
-TanStack Query gestiona datos del servidor y el estado visual sigue siendo local.
+Las mutaciones tienen los reintentos desactivados.
+
+### Errores globales y expiración de sesión
+
+El interceptor de respuesta rechaza los errores con `ApiError`, que expone `message`,
+`code`, `status` (si hubo respuesta HTTP) y `details` (el campo `detail` de FastAPI).
+`getApiErrorMessage(error)` sigue disponible para mostrar mensajes en las pantallas.
+Los errores de validación concatenan los mensajes de FastAPI; red y timeout tienen
+mensajes propios. Las cancelaciones conservan el error original de Axios.
+
+El interceptor obtiene el token de `src/auth/token-store.ts` y lo envía como
+`Authorization: Bearer <token>`. Las solicitudes a `/auth/login` y `/auth/register`
+no envían ese encabezado. SecureStore no se consulta en web.
+
+Ante un `401` de una solicitud con Bearer, si el token enviado sigue siendo el guardado,
+se invalida la sesión compartida, se elimina el token y se limpia la caché de consultas
+y mutaciones. El `Stack.Protected` principal bloquea las rutas privadas y abre `/login`.
+Varios `401` simultáneos del mismo token comparten ese cierre de sesión.
+Una respuesta tardía de un token anterior no cierra una sesión nueva. Si el borrado
+falla, se limpia la caché, se vuelve al login y se impide reutilizar ese token en el
+proceso actual. Un `403` o un error de credenciales del login no cierran la sesión.
+El backend no ofrece renovación del token; al vencer se requiere iniciar sesión de nuevo.
+
+```tsx
+import { ApiError, apiClient, getApiErrorMessage } from '@/api';
+
+try {
+  await apiClient.get('/auth/me');
+} catch (error) {
+  if (error instanceof ApiError && error.code === 'SESSION_EXPIRED') {
+    // El interceptor ya gestionó el cierre de la sesión correspondiente.
+    return;
+  }
+  console.warn(getApiErrorMessage(error));
+}
+```
+
+Las pruebas del cliente usan adaptadores Axios y sustituyen las APIs del dispositivo,
+sin conectarse al backend. Ejecuta `node --test tests/api-client.test.cjs` con Node 22 o superior.
 
 Referencias: [TanStack Query en React Native](https://tanstack.com/query/latest/docs/framework/react/react-native),
 [Expo Network SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/network/)
