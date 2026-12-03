@@ -1,25 +1,22 @@
-import { StatusBar } from 'expo-status-bar';
-import { type SymbolViewProps } from 'expo-symbols';
+import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { lectiioColors } from '@/constants/lectiio';
-import { ReactNode } from 'react';
+import { useTheme } from '@/hooks/use-theme';
 
 type SectionScreenProps = {
   title: string;
-  description: string;
-  icon: SymbolViewProps['name'];
   children?: ReactNode;
 };
 
-export function SectionScreen({ title, description, icon, children }: SectionScreenProps) {
+export function SectionScreen({ title, children }: SectionScreenProps) {
+  const colors = useTheme();
+
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-      <StatusBar style="dark" />
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.brand}>Lectiio</Text>
-        <Text accessibilityRole="header" style={styles.title}>
+        <Text style={[styles.brand, { color: colors.accent }]}>Lectiio</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
           {title}
         </Text>
 
@@ -32,7 +29,6 @@ export function SectionScreen({ title, description, icon, children }: SectionScr
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: lectiioColors.canvas,
   },
   content: {
     flexGrow: 1,
@@ -42,44 +38,13 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   brand: {
-    color: lectiioColors.blue,
     fontSize: 17,
     fontWeight: '700',
     marginBottom: 12,
   },
   title: {
-    color: lectiioColors.navy,
     fontSize: 30,
     fontWeight: '800',
     marginBottom: 28,
-  },
-  placeholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 240,
-    padding: 24,
-    gap: 16,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: lectiioColors.line,
-    backgroundColor: lectiioColors.white,
-  },
-  icon: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: lectiioColors.ice,
-  },
-  description: {
-    color: lectiioColors.navy,
-    fontSize: 17,
-    lineHeight: 25,
-    textAlign: 'center',
-  },
-  caption: {
-    color: lectiioColors.secondary,
-    fontSize: 14,
   },
 });

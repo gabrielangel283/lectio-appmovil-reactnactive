@@ -1,11 +1,13 @@
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { lectiioColors } from '@/constants/lectiio';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function SessionLoadingScreen() {
+  const colors = useTheme();
+
   return (
-    <View style={styles.screen}>
-      <ActivityIndicator accessibilityLabel="Verificando sesión" size="large" color={lectiioColors.blue} />
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ActivityIndicator accessibilityLabel="Verificando sesión" size="large" color={colors.accent} />
     </View>
   );
 }
@@ -15,6 +17,5 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: lectiioColors.canvas,
   },
 });

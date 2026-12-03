@@ -4,21 +4,36 @@
  */
 
 import { Platform } from 'react-native';
+import { lectiioColors } from './lectiio';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: lectiioColors.navy,
+    background: lectiioColors.canvas,
+    backgroundElement: lectiioColors.white,
+    backgroundSelected: lectiioColors.ice,
+    textSecondary: lectiioColors.secondary,
+    accent: lectiioColors.blue,
+    border: lectiioColors.line,
+    field: lectiioColors.field,
+    fieldBorder: '#A2B8CD',
+    error: '#B42318',
+    button: '#0966CA',
+    buttonGradient: 'linear-gradient(120deg, #0878D2 0%, #2255C9 100%)',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F1F6FF',
+    background: '#161F2D',
+    backgroundElement: '#222E40',
+    backgroundSelected: '#293B55',
+    textSecondary: '#B1C0D4',
+    accent: '#65C5FF',
+    border: '#34445B',
+    field: '#192436',
+    fieldBorder: '#596F89',
+    error: '#FFB4AB',
+    button: '#1976DF',
+    buttonGradient: 'linear-gradient(120deg, #0878D2 0%, #2862DE 100%)',
   },
 } as const;
 

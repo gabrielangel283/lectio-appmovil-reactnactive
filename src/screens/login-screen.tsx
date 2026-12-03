@@ -1,4 +1,3 @@
-import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -19,11 +18,16 @@ import { getApiErrorMessage } from '@/api/errors';
 import { useAuth } from '@/auth/provider';
 import { ReadingBook } from '@/components/reading-book';
 import { lectiioColors, lectiioStyles } from '@/constants/lectiio';
+import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { loginResolver } from '@/resolvers/login';
 import type { LoginCredentials } from '@/schemas';
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const colors = Colors[scheme];
+  const styles = loginStyles[scheme];
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const submitting = useRef(false);
   const {
@@ -65,16 +69,17 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <StatusBar style="dark" />
       <KeyboardAvoidingView style={styles.screen} behavior="padding">
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled">
-          <View style={[styles.banner, lectiioStyles.blueGradient]}>
-            <View pointerEvents="none" style={styles.bannerCircle} />
+          <View style={styles.banner}>
+            <View pointerEvents="none" style={styles.bannerStripe} />
             <Text style={[lectiioStyles.wordmark, styles.brand]}>Lectiio</Text>
-            <ReadingBook width={84} />
+            <View style={styles.illustration}>
+              <ReadingBook width={188} />
+            </View>
           </View>
 
           <View style={styles.form}>
@@ -94,6 +99,7 @@ export default function LoginScreen() {
                     autoCapitalize="none"
                     autoComplete="email"
                     autoCorrect={false}
+                    keyboardAppearance={scheme}
                     keyboardType="email-address"
                     editable={!isSubmitting}
                     value={field.value}
@@ -104,7 +110,7 @@ export default function LoginScreen() {
                     }}
                     onSubmitEditing={() => setFocus('password')}
                     placeholder="nombre@ejemplo.com"
-                    placeholderTextColor={lectiioColors.secondary}
+                    placeholderTextColor={colors.textSecondary}
                     returnKeyType="next"
                     style={[styles.input, errors.email && styles.invalidInput]}
                     submitBehavior="submit"
@@ -130,6 +136,7 @@ export default function LoginScreen() {
                       autoCapitalize="none"
                       autoComplete="current-password"
                       autoCorrect={false}
+                      keyboardAppearance={scheme}
                       returnKeyType="done"
                       editable={!isSubmitting}
                       value={field.value}
@@ -157,7 +164,7 @@ export default function LoginScreen() {
                           ? { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' }
                           : { ios: 'eye', android: 'visibility', web: 'visibility' }}
                         size={22}
-                        tintColor={lectiioColors.secondary}
+                        tintColor={colors.textSecondary}
                       />
                     </Pressable>
                   </View>
@@ -195,113 +202,120 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: lectiioColors.canvas,
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    width: '100%',
-    maxWidth: 450,
-    alignSelf: 'center',
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 22,
-    paddingVertical: 24,
-  },
-  banner: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    minHeight: 150,
-    paddingTop: 21,
-    paddingBottom: 36,
-    paddingHorizontal: 24,
-    borderRadius: 26,
-    overflow: 'hidden',
-  },
-  bannerCircle: {
-    position: 'absolute',
-    top: -91,
-    right: -32,
-    width: 212,
-    height: 212,
-    borderRadius: 106,
-    borderColor: 'rgba(215, 240, 255, 0.18)',
-    borderWidth: 1,
-    backgroundColor: 'rgba(215, 240, 255, 0.08)',
-  },
-  brand: {
-    flexShrink: 1,
-    fontSize: 41,
-    letterSpacing: -1.4,
-  },
-  form: {
-    backgroundColor: lectiioColors.white,
-    marginTop: -20,
-    padding: 22,
-    gap: 18,
-    borderWidth: 1,
-    borderColor: lectiioColors.line,
-    borderRadius: 26,
-  },
-  title: {
-    marginBottom: 2,
-    color: lectiioColors.navy,
-    fontSize: 29,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-  },
-  field: {
-    gap: 7,
-  },
-  label: {
-    color: lectiioColors.navy,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  input: {
-    minHeight: 54,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    backgroundColor: lectiioColors.field,
-    borderColor: lectiioColors.line,
-    borderWidth: 1,
-    borderRadius: 15,
-    color: lectiioColors.navy,
-    fontSize: 16,
-  },
-  passwordInput: {
-    paddingRight: 60,
-  },
-  passwordToggle: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: 4,
-    width: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submit: {
-    marginTop: 3,
-    backgroundColor: lectiioColors.navy,
-  },
-  invalidInput: {
-    borderColor: '#B42318',
-  },
-  error: {
-    color: '#B42318',
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  submitText: {
-    flexShrink: 1,
-    color: lectiioColors.white,
-  },
-});
+function createLoginStyles(colors: (typeof Colors)[keyof typeof Colors]) {
+  return StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    scroll: {
+      flex: 1,
+    },
+    content: {
+      width: '100%',
+      maxWidth: 450,
+      alignSelf: 'center',
+      flexGrow: 1,
+      justifyContent: 'center',
+      paddingHorizontal: 22,
+      paddingVertical: 24,
+    },
+    banner: {
+      backgroundColor: '#202C3F',
+      paddingTop: 20,
+      paddingBottom: 28,
+      paddingHorizontal: 24,
+      borderRadius: 30,
+      overflow: 'hidden',
+    },
+    bannerStripe: {
+      position: 'absolute',
+      top: 0,
+      bottom: 0,
+      left: '44%',
+      right: -80,
+      transform: [{ skewX: '-17deg' }],
+      backgroundColor: '#2999E6',
+      backgroundImage: 'linear-gradient(150deg, #47BFFF 0%, #267EE5 52%, #3454C7 100%)',
+    },
+    brand: {
+      alignSelf: 'flex-start',
+      fontSize: 32,
+      letterSpacing: -0.8,
+    },
+    illustration: {
+      alignItems: 'center',
+      marginTop: 6,
+      transform: [{ rotate: '-8deg' }],
+    },
+    form: {
+      backgroundColor: colors.backgroundElement,
+      marginTop: -20,
+      padding: 22,
+      gap: 18,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 26,
+    },
+    title: {
+      marginBottom: 2,
+      color: colors.text,
+      fontSize: 29,
+      fontWeight: '800',
+      letterSpacing: -0.6,
+    },
+    field: {
+      gap: 7,
+    },
+    label: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '600',
+    },
+    input: {
+      minHeight: 54,
+      paddingHorizontal: 15,
+      paddingVertical: 12,
+      backgroundColor: colors.field,
+      borderColor: colors.fieldBorder,
+      borderWidth: 1,
+      borderRadius: 15,
+      color: colors.text,
+      fontSize: 16,
+    },
+    passwordInput: {
+      paddingRight: 60,
+    },
+    passwordToggle: {
+      position: 'absolute',
+      top: 0,
+      bottom: 0,
+      right: 4,
+      width: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    submit: {
+      marginTop: 3,
+      backgroundColor: colors.button,
+      backgroundImage: colors.buttonGradient,
+    },
+    invalidInput: {
+      borderColor: colors.error,
+    },
+    error: {
+      color: colors.error,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+    submitText: {
+      flexShrink: 1,
+      color: lectiioColors.white,
+    },
+  });
+}
+
+const loginStyles = {
+  light: createLoginStyles(Colors.light),
+  dark: createLoginStyles(Colors.dark),
+};

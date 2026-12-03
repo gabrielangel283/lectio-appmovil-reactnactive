@@ -5,14 +5,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ReadingBook } from '@/components/reading-book';
 import { lectiioColors, lectiioStyles } from '@/constants/lectiio';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 
 function openLogin() {
   router.replace('/login');
 }
 
 export default function WelcomeScreen() {
+  const isDark = useColorScheme() === 'dark';
+
   return (
-    <SafeAreaView style={[styles.screen, lectiioStyles.blueGradient]}>
+    <SafeAreaView style={[styles.screen, isDark ? styles.darkGradient : lectiioStyles.blueGradient]}>
       <StatusBar style="light" />
       <View pointerEvents="none" style={styles.topCircle} />
       <View pointerEvents="none" style={styles.bottomCircle} />
@@ -41,6 +44,10 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     overflow: 'hidden',
+  },
+  darkGradient: {
+    backgroundColor: '#161F2D',
+    backgroundImage: 'linear-gradient(155deg, #222E40 20%, #153D6B 67%, #161F2D 100%)',
   },
   content: {
     alignSelf: 'center',
