@@ -31,6 +31,7 @@ El flujo sin sesión es bienvenida (`/`) → login (`/login`). El login llama a
 `POST /api/v1/auth/login`; al recibir y guardar un token válido se habilita Inicio (`/inicio`).
 Al abrir la app se restaura el token y se verifica con `GET /api/v1/auth/me` antes de
 mostrar las rutas privadas. Mientras se verifica se muestra una pantalla de carga.
+Si la sesión guardada es válida, se entra directamente a Inicio sin pasar por bienvenida ni login.
 
 `src/app/` contiene únicamente rutas y layouts. Las interfaces están en `src/screens/`;
 los archivos de ruta reexportan su pantalla correspondiente. Las cuatro secciones comparten
@@ -40,20 +41,71 @@ una barra inferior:
 | --- | --- | --- |
 | `/` | `src/app/index.tsx` | `src/screens/welcome-screen.tsx` |
 | `/login` | `src/app/login.tsx` | `src/screens/login-screen.tsx` |
-| `/inicio` | `src/app/(tabs)/inicio.tsx` | `src/screens/home-screen.tsx` |
-| `/biblioteca` | `src/app/(tabs)/biblioteca.tsx` | `src/screens/library-screen.tsx` |
-| `/estadisticas` | `src/app/(tabs)/estadisticas.tsx` | `src/screens/statistics-screen.tsx` |
-| `/perfil` | `src/app/(tabs)/perfil.tsx` | `src/screens/profile-screen.tsx` |
+| `/inicio` | `src/app/(app)/(tabs)/inicio.tsx` | `src/screens/home-screen.tsx` |
+| `/biblioteca` | `src/app/(app)/(tabs)/biblioteca.tsx` | `src/screens/library-screen.tsx` |
+| `/estadisticas` | `src/app/(app)/(tabs)/estadisticas.tsx` | `src/screens/statistics-screen.tsx` |
+| `/perfil` | `src/app/(app)/(tabs)/perfil.tsx` | `src/screens/profile-screen.tsx` |
 
-`src/app/_layout.tsx` registra los `Stack.Screen` y su protección con `Stack.Protected`:
-login y bienvenida solo están disponibles sin sesión; `(tabs)` y `/explore` requieren sesión.
-Los enlaces directos a rutas privadas sin sesión llevan a `/login`. Al cerrar o invalidar la
-sesión, las rutas privadas salen del historial y no se pueden recuperar con Atrás.
-La navegación entre las cuatro secciones está en `src/app/(tabs)/_layout.tsx`.
+La estructura del router es:
+
+```text
+src/app/
+├── _layout.tsx              # Stack raíz: index → login → (app)
+├── index.tsx               # Bienvenida
+├── login.tsx
+└── (app)/                  # Todas las rutas de este grupo requieren sesión
+    ├── _layout.tsx         # Stack privado: (tabs) y pantallas hijas
+    ├── explore.tsx         # Compatibilidad: redirige a /biblioteca
+    └── (tabs)/             # Solo las cuatro pantallas principales
+        ├── _layout.tsx
+        ├── inicio.tsx
+        ├── biblioteca.tsx
+        ├── estadisticas.tsx
+        └── perfil.tsx
+```
+
+`src/app/_layout.tsx` registra primero `index`, después `login` y finalmente `(app)`.
+Usa `Stack.Protected` para permitir bienvenida y login solo sin sesión y proteger todo `(app)`,
+incluyendo cualquier futura pantalla hija. Los enlaces directos a rutas privadas sin sesión
+llevan a bienvenida, que continúa a `/login` al terminar su animación. Al cerrar o invalidar
+la sesión, las rutas privadas salen del historial y no se pueden recuperar con Atrás.
+
+`src/app/(app)/_layout.tsx` contiene el Stack privado y define `(tabs)` como su entrada inicial.
+La navegación entre las cuatro secciones está en `src/app/(app)/(tabs)/_layout.tsx`.
 `src/constants/main-sections.ts` centraliza sus nombres e iconos provisionales. Las interfaces
 usan `src/components/section-screen.tsx`, que puedes reemplazar con su contenido definitivo.
 La barra inferior solo aparece dentro de estas cuatro secciones. La ruta anterior `/explore`
 redirige a Biblioteca. El botón Atrás de Android vuelve a Inicio desde las otras pestañas.
+
+### Añadir pantallas hijas sin barra inferior
+
+Los detalles y formularios deben estar dentro de `(app)`, fuera de `(tabs)`, agrupados por
+funcionalidad. Por ejemplo, un futuro detalle de libro puede tener su ruta en
+`src/app/(app)/biblioteca/[id].tsx` y su interfaz en `src/screens/book-detail-screen.tsx`.
+La ruta reexporta la interfaz, igual que las pantallas principales. No añadas otro
+`biblioteca/index.tsx` fuera de `(tabs)`: `/biblioteca` ya pertenece a la pestaña principal.
+
+Una vez creada esa ruta, se puede abrir con:
+
+```tsx
+import { router } from 'expo-router';
+
+router.push({
+  pathname: '/biblioteca/[id]',
+  params: { id: '42' },
+});
+```
+
+Expo Router incorpora las nuevas rutas al Stack privado automáticamente. Registra un
+`Stack.Screen` adicional en su layout solo cuando necesites configurar opciones específicas.
+Al abrir el detalle se cubren las pestañas y no aparece la barra inferior. El botón de regreso
+de la interfaz debe llamar a `router.back()`; Atrás de Android también vuelve a la pestaña
+de origen conservando su estado. Los layouts ocultan el encabezado nativo por defecto.
+Para un enlace directo sin historial previo, el ancla `(tabs)` deja las pestañas debajo del detalle.
+
+Los grupos `(app)` y `(tabs)` no forman parte de la URL: las rutas públicas actuales conservan
+sus direcciones. Mantén componentes reutilizables fuera de `src/app/`, en `src/components/`.
+Esta estructura no añade todavía pantallas de detalle ni formularios.
 
 `src/auth/provider.tsx` expone `useAuth()` con `user`, `isAuthenticated`, `isLoading`, `signIn` y `signOut`.
 `signIn` guarda el token y publica el usuario devuelto por el login en el contexto.

@@ -14,12 +14,11 @@ function AppStack() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!isAuthenticated}>
-        <Stack.Screen name="login" />
         <Stack.Screen name="index" />
+        <Stack.Screen name="login" />
       </Stack.Protected>
       <Stack.Protected guard={isAuthenticated}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="explore" />
+        <Stack.Screen name="(app)" />
       </Stack.Protected>
     </Stack>
   );

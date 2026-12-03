@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -64,8 +63,11 @@ export default function LoginScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <StatusBar style="dark" />
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={styles.screen} behavior="padding">
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled">
           <View style={[styles.banner, lectiioStyles.blueGradient]}>
             <View pointerEvents="none" style={styles.bannerCircle} />
             <Text style={[lectiioStyles.wordmark, styles.brand]}>Lectiio</Text>
@@ -175,6 +177,9 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: lectiioColors.canvas,
+  },
+  scroll: {
+    flex: 1,
   },
   content: {
     width: '100%',
