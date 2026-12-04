@@ -33,3 +33,9 @@ export async function validateSession(token: string, signal: AbortSignal): Promi
   });
   return data;
 }
+
+export async function logout(token: string): Promise<void> {
+  await apiClient.post('/auth/logout', undefined, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}

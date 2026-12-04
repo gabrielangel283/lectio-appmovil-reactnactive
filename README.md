@@ -155,6 +155,14 @@ Recarga completamente la app después de cambiar la variable. Las variables `EXP
 no incluyas tokens ni secretos. Si falta la URL, la primera consulta mostrará un error de configuración;
 las pantallas sin consultas pueden abrirse normalmente.
 
+### Agregar libros desde un teléfono
+
+En Biblioteca, toca **+** para llenar el formulario o escanear el ISBN de la contraportada. Para el escaneo, configura `GOOGLE_BOOKS_API_KEY` en el `.env` de FastAPI y reinicia el backend. Inicia Expo con `npx expo start --go` y abre la app en Expo Go en la misma red que FastAPI. Revisa la edición encontrada y toca **Confirmar y guardar**. El libro se agrega como **Por leer**.
+
+### Notas y calificación en el detalle
+
+Abre un libro de Biblioteca y toca **Agregar nota** para escribir un comentario, adjuntar una foto o guardar ambos. Puedes elegir la imagen de la galería o tomarla con la cámara. El detalle muestra las notas guardadas. Toca **Marcar como leído** para completar el progreso y habilitar la calificación de 1 a 5 estrellas. Esta función requiere que FastAPI tenga aplicada la migración `sql/04_note_images.sql` si la base se creó antes de las notas con fotos.
+
 ### Consumir la búsqueda de libros
 
 Ejemplo de componente para una futura pantalla, sin modificar el login:
@@ -288,12 +296,20 @@ try {
 }
 ```
 
-Las pruebas del cliente usan adaptadores Axios y sustituyen las APIs del dispositivo,
-sin conectarse al backend. Ejecuta `node --test tests/api-client.test.cjs` con Node 22 o superior.
-
 Referencias: [TanStack Query en React Native](https://tanstack.com/query/latest/docs/framework/react/react-native),
 [Expo Network SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/network/)
 y [variables de entorno de Expo](https://docs.expo.dev/guides/environment-variables/).
+
+## Pruebas móviles
+
+Las suites de `tests/` usan Vitest Native y cubren la API, la sesión, la Biblioteca y la validación del inicio de sesión. Los adaptadores de Axios y las simulaciones de almacenamiento permiten ejecutarlas sin backend, emulador ni credenciales.
+
+Usa Node 22.22.3+ en la rama 22, Node 24.12+ en la rama 24 o Node 26+. [Requisitos de Vitest Native](https://vitest-native.danfry.dev/guide/install)
+
+```bash
+npm test
+npm run test:watch
+```
 
 ## Get a fresh project
 
@@ -308,7 +324,6 @@ This command will move the starter code to the **example** directory and create 
 ### Other setup steps
 
 - To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
 - Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
 
 ## Learn more

@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 
-import { authenticate, type LoginCredentials, type User, validateSession } from '@/api/auth';
+import { authenticate, logout, type LoginCredentials, type User, validateSession } from '@/api/auth';
 import { queryClient } from '@/api/query-client';
 
 import { getAccessToken, removeAccessToken, saveAccessToken, subscribeToSession } from './token-store';
@@ -76,6 +76,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
 
   const signOut = useCallback(async () => {
+    const sessionToken = await getAccessToken();
+    if (sessionToken) await logout(sessionToken);
+    // Una respuesta tardía no debe cerrar una sesión nueva.
+    if (await getAccessToken() !== sessionToken) return;
     try {
       await removeAccessToken();
     } finally {

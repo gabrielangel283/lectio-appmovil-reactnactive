@@ -37,7 +37,24 @@
           }
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permite que Lectiio use la cámara para escanear libros y tomar fotos para tus notas.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permite que Lectiio acceda a tus fotos para adjuntarlas a tus notas.",
+          "cameraPermission": "Permite que Lectiio use la cámara para escanear libros y tomar fotos para tus notas.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

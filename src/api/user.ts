@@ -24,6 +24,8 @@ export interface UserBook {
   updated_at: string;
 }
 
+export const userBooksKey = (userId: number | null | undefined) => ['users', userId, 'books'] as const;
+
 function isValidUserId(userId: number | null | undefined): userId is number {
   return typeof userId === 'number' && Number.isInteger(userId) && userId > 0 && userId <= 2147483647;
 }
@@ -45,7 +47,7 @@ export async function getBooksForUser(
 
 export function useBooksForUser(userId: number | null | undefined, status?: UserBookStatus) {
   return useQuery({
-    queryKey: ['users', userId, 'books', status ?? null],
+    queryKey: [...userBooksKey(userId), status ?? null],
     queryFn: ({ signal }) => getBooksForUser(userId ?? 0, status, signal),
     enabled: isValidUserId(userId),
   });

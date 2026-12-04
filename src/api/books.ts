@@ -4,14 +4,22 @@ import { apiClient } from './client';
 
 export type BookFormat = 'physical' | 'ebook' | 'audiobook';
 
-export interface ExternalBook {
+export interface BookInput {
   title: string;
   authors: string;
   total_pages: number;
   format: BookFormat;
   isbn: string | null;
   cover_url: string | null;
+}
+
+export interface ExternalBook extends BookInput {
   external_id: string | null;
+}
+
+export async function findBooksByIsbn(isbn: string, signal?: AbortSignal): Promise<ExternalBook[]> {
+  const { data } = await apiClient.get<ExternalBook[]>(`/books/isbn/${encodeURIComponent(isbn)}`, { signal });
+  return data;
 }
 
 export async function searchBooks(query: string, signal?: AbortSignal): Promise<ExternalBook[]> {
