@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
+import type { PermissionResponse } from 'expo';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useNavigation } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getApiErrorMessage, queryClient, type UserBook } from '@/api';
@@ -20,8 +21,13 @@ import { useTheme } from '@/hooks/use-theme';
 
 type Step =
   | { name: 'choose' | 'permission' | 'camera' }
+  | { name: 'camera-denied'; canAskAgain: boolean; settingsError?: boolean }
   | { name: 'manual' | 'lookup'; isbn: string }
   | { name: 'camera-unavailable'; reason: string };
+
+function scannerStep({ granted, canAskAgain }: PermissionResponse): Step {
+  return granted ? { name: 'camera' } : { name: 'camera-denied', canAskAgain };
+}
 
 export default function AddBookScreen() {
   const { user } = useAuth();
@@ -31,9 +37,30 @@ export default function AddBookScreen() {
 function AddBook({ userId }: { userId: number }) {
   const colors = useTheme();
   const navigation = useNavigation();
-  const [, requestCameraPermission] = useCameraPermissions({ get: false });
+  const [, requestCameraPermission, getCameraPermission] = useCameraPermissions({ get: false });
   const [step, setStep] = useState<Step>({ name: 'choose' });
   const actionInFlight = useRef(false);
+
+  useEffect(() => {
+    if (step.name !== 'camera-denied' || Platform.OS === 'web') return;
+
+    let active = true;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || !navigation.isFocused()) return;
+      void getCameraPermission().then((permission) => {
+        if (!active || AppState.currentState !== 'active' || !navigation.isFocused()) return;
+        setStep((current) => current.name === 'camera-denied' &&
+          (permission.granted || current.canAskAgain !== permission.canAskAgain) ? scannerStep(permission) : current);
+      }).catch(() => {
+        // Conserva las opciones de recuperación si falla la consulta al volver a la app.
+      });
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [getCameraPermission, navigation, step.name]);
+
   const saveBook = useMutation({
     networkMode: 'always',
     mutationFn: async (input: NewLibraryBook) => {
@@ -59,6 +86,7 @@ function AddBook({ userId }: { userId: number }) {
   const saving = saveBook.isPending;
   const saveError = saveBook.isError ? getApiErrorMessage(saveBook.error) : null;
   const returnsToLibrary = step.name === 'choose' || step.name === 'permission';
+  const needsSettings = step.name === 'camera-denied' && !step.canAskAgain && Platform.OS !== 'web';
 
   function goTo(next: Step) {
     saveBook.reset();
@@ -78,19 +106,28 @@ function AddBook({ userId }: { userId: number }) {
         throw new Error('Cámara no disponible');
       }
       if (!navigation.isFocused()) return;
-      const permission = await requestCameraPermission();
+      let permission = await getCameraPermission();
       if (!navigation.isFocused()) return;
-      if (permission.granted) {
-        goTo({ name: 'camera' });
-      } else {
-        goTo({ name: 'camera-unavailable', reason: 'El permiso de cámara está desactivado. Puedes habilitarlo en los ajustes del teléfono.' });
+      if (!permission.granted && permission.canAskAgain) {
+        permission = await requestCameraPermission();
       }
+      if (navigation.isFocused()) goTo(scannerStep(permission));
     } catch {
       if (navigation.isFocused()) {
         goTo({ name: 'camera-unavailable', reason: 'La cámara no está disponible en este dispositivo.' });
       }
     } finally {
       actionInFlight.current = false;
+    }
+  }
+
+  async function openCameraSettings() {
+    try {
+      await Linking.openSettings();
+    } catch {
+      if (navigation.isFocused()) {
+        setStep((current) => current.name === 'camera-denied' ? { ...current, settingsError: true } : current);
+      }
     }
   }
 
@@ -139,6 +176,26 @@ function AddBook({ userId }: { userId: number }) {
             <ManualBookForm isbn={step.isbn} saving={saving} error={saveError} onSave={(book) => save({ source: 'manual', book })} />
           )}
           {step.name === 'permission' && <LibraryFeedback title="Abriendo la cámara…" loading />}
+          {step.name === 'camera-denied' && (
+            <View style={styles.options}>
+              <LibraryFeedback
+                title="Permite el acceso a la cámara"
+                description={Platform.OS === 'web' ? 'Puedes habilitar la cámara en los permisos de este sitio.'
+                  : needsSettings ? 'Activa el permiso Cámara desde los ajustes de la aplicación.'
+                    : 'Lectio necesita acceso a la cámara para escanear el código de barras del libro.'}
+              />
+              <AddBookButton
+                label={needsSettings ? 'Abrir ajustes' : 'Permitir cámara'}
+                onPress={() => void (needsSettings ? openCameraSettings() : startScanner())}
+              />
+              {step.settingsError && (
+                <Text accessibilityRole="alert" style={{ color: colors.error }}>
+                  No se pudieron abrir los ajustes. Puedes activar la cámara desde los ajustes del teléfono.
+                </Text>
+              )}
+              <AddBookButton label="Ingresar datos manualmente" onPress={() => openManual()} secondary />
+            </View>
+          )}
           {step.name === 'camera-unavailable' && (
             <LibraryFeedback title="No se pudo abrir la cámara" description={step.reason} actionLabel="Ingresar datos manualmente" onAction={() => openManual()} />
           )}

@@ -1,19 +1,22 @@
+import { Link } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useBooksForUser, type UserBook } from '@/api';
 import { useAuth } from '@/auth/provider';
+import { HomeReadingActivity } from '@/components/home-reading-activity';
 import { SectionScreen } from '@/components/section-screen';
 import { mainSections } from '@/constants/main-sections';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
+import { filterLibrary, libraryHref } from '@/utils/library';
 
 const stats = [
-  { key: 'total', label: 'Total', background: '#3359C5', icon: { ios: 'books.vertical', android: 'auto_stories', web: 'auto_stories' } },
-  { key: 'finished', label: 'Leídos', background: '#087D85', icon: { ios: 'checkmark.circle', android: 'check_circle', web: 'check_circle' } },
-  { key: 'pending', label: 'Por leer', background: '#A85124', icon: { ios: 'clock', android: 'schedule', web: 'schedule' } },
-  { key: 'fiveStars', label: '5 estrellas', background: '#AD3868', icon: { ios: 'star', android: 'star', web: 'star' } },
+  { label: 'Total', status: 'all', rating: 'all', background: '#3359C5', icon: { ios: 'books.vertical', android: 'auto_stories', web: 'auto_stories' } },
+  { label: 'Leídos', status: 'finished', rating: 'all', background: '#087D85', icon: { ios: 'checkmark.circle', android: 'check_circle', web: 'check_circle' } },
+  { label: 'Por leer', status: 'want_to_read', rating: 'all', background: '#A85124', icon: { ios: 'clock', android: 'schedule', web: 'schedule' } },
+  { label: '5 estrellas', status: 'all', rating: 5, background: '#AD3868', icon: { ios: 'star', android: 'star', web: 'star' } },
 ] as const;
 
 const bookIcon = { ios: 'book.closed.fill', android: 'book', web: 'book' } as const;
@@ -74,6 +77,12 @@ function ReadingProgress({ entry, isDark }: { entry?: UserBook; isDark: boolean 
           <>
             <Text style={styles.progressTitle} numberOfLines={2}>{entry.book.title}</Text>
             <Text style={styles.progressDetails}>Página {entry.current_page} de {entry.book.total_pages}</Text>
+            <Link href={{ pathname: '/biblioteca/[userBookId]', params: { userBookId: entry.id, seccion: 'resumen' } }}
+              style={styles.progressAction} asChild>
+              <Pressable accessibilityRole="link" accessibilityHint="Abre el resumen del libro">
+                <Text style={styles.progressActionLabel}>Continuar lectura</Text>
+              </Pressable>
+            </Link>
           </>
         ) : (
           <Text style={styles.progressTitle}>No tienes libros en lectura</Text>
@@ -88,17 +97,15 @@ export default function HomeScreen() {
   const { data: books, error } = useBooksForUser(user?.id);
   const colors = useTheme();
   const isDark = useColorScheme() === 'dark';
+  const { width, fontScale } = useWindowDimensions();
+  const compactStats = width < 360 || fontScale > 1.25;
   const textColor = { color: colors.text };
   const secondaryColor = { color: colors.textSecondary };
   const cardColors = { backgroundColor: colors.backgroundElement, borderColor: colors.border };
   const iconColors = { backgroundColor: colors.backgroundSelected };
 
-  const counts = { total: books?.length ?? 0, finished: 0, pending: 0, fiveStars: 0 };
   let reading: UserBook | undefined;
   for (const book of books ?? []) {
-    if (book.status === 'finished') counts.finished += 1;
-    if (book.status === 'want_to_read' || book.status === 'reading') counts.pending += 1;
-    if (book.rating === 5) counts.fiveStars += 1;
     // The API lists the most recently updated books first, so a tie keeps the first entry.
     if (book.status === 'reading' && (!reading || book.progress_percent > reading.progress_percent)) {
       reading = book;
@@ -112,21 +119,33 @@ export default function HomeScreen() {
         <>
           <ReadingProgress entry={reading} isDark={isDark} />
           <View style={styles.stats}>
-            {stats.map(({ key, label, background, icon }) => (
-              <View key={key} style={[styles.statCard, cardColors]}>
-                <View style={[styles.statIcon, { backgroundColor: background }]} aria-hidden>
-                  <SymbolView name={icon} size={17} tintColor="#FFFFFF" />
-                </View>
-                <Text style={[styles.statValue, textColor]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
-                  {counts[key]}
-                </Text>
-                <Text style={[styles.statLabel, secondaryColor]}>{label}</Text>
-              </View>
-            ))}
+            {stats.map(({ label, status, rating, background, icon }) => {
+              const count = filterLibrary(books, '', status, rating).length;
+              return (
+                <Link key={label} href={libraryHref(status, rating)} style={[styles.statCard, compactStats && styles.compactStatCard, cardColors]} asChild>
+                  <Pressable accessibilityRole="link" accessibilityLabel={`${label}, ${count} ${count === 1 ? 'libro' : 'libros'}`}
+                    accessibilityHint="Muestra estos libros en Biblioteca">
+                    <View style={[styles.statIcon, { backgroundColor: background }]} aria-hidden>
+                      <SymbolView name={icon} size={17} tintColor="#FFFFFF" />
+                    </View>
+                    <Text style={[styles.statValue, textColor]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{count}</Text>
+                    <Text style={[styles.statLabel, secondaryColor]}>{label}</Text>
+                  </Pressable>
+                </Link>
+              );
+            })}
           </View>
         </>
       )}
-      <Text accessibilityRole="header" style={[styles.heading, textColor]}>Mis libros</Text>
+      <HomeReadingActivity userId={user?.id} reading={reading} emptyLibrary={books?.length === 0} />
+      <View style={styles.headingRow}>
+        <Text accessibilityRole="header" style={[styles.heading, textColor]}>Mis libros</Text>
+        <Link href={libraryHref()} style={styles.libraryAction} asChild>
+          <Pressable accessibilityRole="link">
+            <Text style={[styles.libraryActionLabel, { color: colors.accent }]}>Ver biblioteca</Text>
+          </Pressable>
+        </Link>
+      </View>
 
       {!books ? (
         error ? (
@@ -138,16 +157,19 @@ export default function HomeScreen() {
         <Text style={secondaryColor}>Aún no tienes libros en tu biblioteca.</Text>
       ) : (
         <View style={styles.books}>
-          {books.map((item) => (
-            <View key={item.id} style={[styles.book, cardColors]}>
-              <View style={[styles.bookIcon, iconColors]} aria-hidden>
-                <SymbolView name={bookIcon} size={18} tintColor={colors.accent} />
-              </View>
-              <View style={styles.bookCopy}>
-                <Text style={[styles.title, textColor]}>{item.book.title}</Text>
-                <Text style={[styles.author, secondaryColor]}>{item.book.authors}</Text>
-              </View>
-            </View>
+          {books.slice(0, 3).map((item) => (
+            <Link key={item.id} href={{ pathname: '/biblioteca/[userBookId]', params: { userBookId: item.id } }}
+              style={[styles.book, cardColors]} asChild>
+              <Pressable accessibilityRole="link" accessibilityHint="Abre el detalle del libro">
+                <View style={[styles.bookIcon, iconColors]} aria-hidden>
+                  <SymbolView name={bookIcon} size={18} tintColor={colors.accent} />
+                </View>
+                <View style={styles.bookCopy}>
+                  <Text style={[styles.title, textColor]} numberOfLines={2}>{item.book.title}</Text>
+                  <Text style={[styles.author, secondaryColor]} numberOfLines={2}>{item.book.authors}</Text>
+                </View>
+              </Pressable>
+            </Link>
           ))}
         </View>
       )}
@@ -229,8 +251,11 @@ const styles = StyleSheet.create({
     color: '#DEEDFF',
     fontSize: 12,
   },
+  progressAction: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
+  progressActionLabel: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
   stats: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 6,
     marginTop: 12,
     marginBottom: 22,
@@ -245,6 +270,7 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     borderWidth: 1,
   },
+  compactStatCard: { flexBasis: '46%' },
   statIcon: {
     width: 32,
     height: 32,
@@ -263,11 +289,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  heading: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 12,
-  },
+  headingRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, marginBottom: 4 },
+  heading: { fontSize: 20, fontWeight: '700' },
+  libraryAction: { minHeight: 44, justifyContent: 'center' },
+  libraryActionLabel: { fontSize: 14, fontWeight: '700' },
   books: {
     gap: 8,
   },

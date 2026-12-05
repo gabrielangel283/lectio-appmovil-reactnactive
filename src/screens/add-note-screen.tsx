@@ -37,7 +37,7 @@ function returnToBook(userBookId: number | null) {
   if (userBookId === null) {
     router.dismissTo('/biblioteca');
   } else {
-    router.dismissTo({ pathname: '/biblioteca/[userBookId]', params: { userBookId } });
+    router.dismissTo({ pathname: '/biblioteca/[userBookId]', params: { userBookId, seccion: 'apuntes' } });
   }
 }
 
