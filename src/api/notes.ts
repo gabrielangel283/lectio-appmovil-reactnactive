@@ -15,11 +15,38 @@ export interface BookNote {
 
 interface NewNote {
   user_book_id: number;
+  quote_text: string | null;
   comment: string | null;
   page_number: number | null;
 }
 
 export const notesKey = (userId: number, userBookId: number) => ['users', userId, 'book-notes', userBookId] as const;
+
+export type NotesExportFormat = 'markdown' | 'pdf';
+
+export interface NotesExport {
+  bytes: ArrayBuffer;
+  filename: string;
+  mimeType: string;
+}
+
+export async function exportBookNotes(
+  userBookId: number, format: NotesExportFormat, signal: AbortSignal,
+): Promise<NotesExport> {
+  const mimeType = format === 'pdf' ? 'application/pdf' : 'text/markdown';
+  const extension = format === 'pdf' ? 'pdf' : 'md';
+  const { data, headers } = await apiClient.get<ArrayBuffer>('/notes/export', {
+    params: { user_book_id: userBookId, format },
+    headers: { Accept: mimeType },
+    responseType: 'arraybuffer',
+    signal,
+  });
+  const disposition: unknown = headers['content-disposition'];
+  const filename = typeof disposition === 'string'
+    ? /filename="([a-z0-9-]+\.(?:md|pdf))"/.exec(disposition)?.[1]
+    : undefined;
+  return { bytes: data, mimeType, filename: filename ?? "apuntes-" + userBookId + "." + extension };
+}
 
 export function useBookNotes(userId: number, userBookId: number) {
   return useQuery({
@@ -47,6 +74,7 @@ export async function createBookNote(note: NewNote, imageUri: string | null, tok
 
   const form = new FormData();
   form.append('user_book_id', String(note.user_book_id));
+  if (note.quote_text !== null) form.append('quote_text', note.quote_text);
   if (note.comment !== null) form.append('comment', note.comment);
   if (note.page_number !== null) form.append('page_number', String(note.page_number));
   if (Platform.OS === 'web') {

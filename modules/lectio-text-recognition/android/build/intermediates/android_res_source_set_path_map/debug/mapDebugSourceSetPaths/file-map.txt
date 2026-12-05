@@ -1,0 +1,9 @@
+expo.modules.lectiotextrecognition.lectio-text-recognition-pngs-0 E:\proyectos\PRY-LECTIO\lectio-app-movil\modules\lectio-text-recognition\android\build\generated\res\pngs\debug
+expo.modules.lectiotextrecognition.lectio-text-recognition-updated_navigation_xml-1 E:\proyectos\PRY-LECTIO\lectio-app-movil\modules\lectio-text-recognition\android\build\generated\updated_navigation_xml\debug
+expo.modules.lectiotextrecognition.lectio-text-recognition-mergeDebugResources-2 E:\proyectos\PRY-LECTIO\lectio-app-movil\modules\lectio-text-recognition\android\build\intermediates\incremental\debug\mergeDebugResources\merged.dir
+expo.modules.lectiotextrecognition.lectio-text-recognition-mergeDebugResources-3 E:\proyectos\PRY-LECTIO\lectio-app-movil\modules\lectio-text-recognition\android\build\intermediates\incremental\debug\mergeDebugResources\stripped.dir
+expo.modules.lectiotextrecognition.lectio-text-recognition-debug-4 E:\proyectos\PRY-LECTIO\lectio-app-movil\modules\lectio-text-recognition\android\build\intermediates\merged_res\debug\mergeDebugResources
+expo.modules.lectiotextrecognition.lectio-text-recognition-debug-5 E:\proyectos\PRY-LECTIO\lectio-app-movil\modules\lectio-text-recognition\android\build\intermediates\packaged_res\debug\packageDebugResources
+expo.modules.lectiotextrecognition.lectio-text-recognition-debug-6 E:\proyectos\PRY-LECTIO\lectio-app-movil\modules\lectio-text-recognition\android\src\debug\res
+expo.modules.lectiotextrecognition.lectio-text-recognition-main-7 E:\proyectos\PRY-LECTIO\lectio-app-movil\modules\lectio-text-recognition\android\src\main\res
+gradleHome-0 C:\Users\USER\.gradle

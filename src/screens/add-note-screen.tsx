@@ -3,7 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, getApiErrorMessage, queryClient, useBooksForUser } from '@/api';
@@ -14,6 +14,24 @@ import { LibraryAction } from '@/components/add-book-button';
 import { LibraryError, LibraryFeedback } from '@/components/library-feedback';
 import { useTheme } from '@/hooks/use-theme';
 import { parseUserBookId } from '@/utils/library';
+import { isTextRecognitionAvailable, recognizeQuote, textRecognitionUnavailableMessage } from '../../modules/lectio-text-recognition';
+
+async function prepareNotePhoto(asset: ImagePicker.ImagePickerAsset): Promise<string> {
+  const photo = ImageManipulator.manipulate(asset.uri);
+  try {
+    if (Math.max(asset.width, asset.height) > 2048) {
+      photo.resize(asset.width >= asset.height ? { width: 2048 } : { height: 2048 });
+    }
+    const rendered = await photo.renderAsync();
+    try {
+      return (await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 })).uri;
+    } finally {
+      rendered.release();
+    }
+  } finally {
+    photo.release();
+  }
+}
 
 function returnToBook(userBookId: number | null) {
   if (userBookId === null) {
@@ -64,10 +82,13 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
 }) {
   const colors = useTheme();
   const [comment, setComment] = useState('');
+  const [quote, setQuote] = useState('');
+  const [quoteDraft, setQuoteDraft] = useState<string | null>(null);
   const [page, setPage] = useState('');
-  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [attachPhoto, setAttachPhoto] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'photo' | 'save' | null>(null);
+  const [busy, setBusy] = useState<'photo' | 'ocr' | 'save' | null>(null);
   const action = useRef(false);
   const focusRef = useRef(false);
   useFocusEffect(useCallback(() => {
@@ -77,7 +98,29 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
 
   const inputColors = { color: colors.text, borderColor: colors.fieldBorder, backgroundColor: colors.field };
 
-  async function pickImage(source: 'gallery' | 'camera') {
+  async function extractQuote(uri: string) {
+    setBusy('ocr');
+    try {
+      const text = await recognizeQuote(uri);
+      if (focusRef.current) setQuoteDraft(text);
+    } catch (failure) {
+      if (focusRef.current) setError(failure instanceof Error ? failure.message : 'No se pudo extraer el texto. Intenta otra vez.');
+    }
+  }
+
+  async function retryExtraction() {
+    if (action.current || !photo) return;
+    action.current = true;
+    setError(null);
+    try {
+      await extractQuote(photo.uri);
+    } finally {
+      action.current = false;
+      setBusy(null);
+    }
+  }
+
+  async function pickImage(source: 'gallery' | 'camera', extract = false) {
     if (action.current) return;
     action.current = true;
     setBusy('photo');
@@ -92,23 +135,12 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
       }
       const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsMultipleSelection: false };
       const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-      if (result.canceled) return;
+      if (result.canceled || !focusRef.current) return;
       const asset = result.assets[0];
-      const photo = ImageManipulator.manipulate(asset.uri);
-      try {
-        if (Math.max(asset.width, asset.height) > 2048) {
-          photo.resize(asset.width >= asset.height ? { width: 2048 } : { height: 2048 });
-        }
-        const rendered = await photo.renderAsync();
-        try {
-          const file = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
-          setImageUri(file.uri);
-        } finally {
-          rendered.release();
-        }
-      } finally {
-        photo.release();
-      }
+      setPhoto(asset);
+      setAttachPhoto(!extract);
+      // El OCR recibe la fotografía original; la reducción solo se realiza al adjuntarla.
+      if (extract) await extractQuote(asset.uri);
     } catch {
       setError('No se pudo preparar la foto. Intenta elegir otra imagen.');
     } finally {
@@ -120,10 +152,11 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
   async function save() {
     if (action.current) return;
     const text = comment.trim();
+    const quoteText = quote.trim();
     const pageText = page.trim();
     const pageNumber = pageText ? Number(pageText) : null;
-    if (!text && !imageUri) {
-      setError('Escribe un comentario o adjunta una imagen.');
+    if (!text && !quoteText && !(photo && attachPhoto)) {
+      setError('Escribe una cita, un comentario o adjunta una imagen.');
       return;
     }
     if (pageNumber !== null && (!/^\d+$/.test(pageText) || !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > totalPages)) {
@@ -137,7 +170,19 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
     try {
       const token = await getAccessToken();
       if (!token) return;
-      const saved = await createBookNote({ user_book_id: userBookId, comment: text || null, page_number: pageNumber }, imageUri, token);
+      let imageUri: string | null = null;
+      if (photo && attachPhoto) {
+        try {
+          imageUri = await prepareNotePhoto(photo);
+        } catch {
+          setError('No se pudo preparar la foto. Intenta otra vez o guarda la nota sin adjuntarla.');
+          return;
+        }
+      }
+      if (token !== await getAccessToken()) return;
+      const saved = await createBookNote({
+        user_book_id: userBookId, comment: text || null, quote_text: quoteText || null, page_number: pageNumber,
+      }, imageUri, token);
       if (token !== await getAccessToken()) return;
       const key = notesKey(userId, userBookId);
       await queryClient.cancelQueries({ queryKey: key });
@@ -159,7 +204,27 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
     <View style={styles.form}>
       <Text style={[styles.title, { color: colors.textSecondary }]}>{title}</Text>
       <View style={styles.field}>
-        <Text style={[styles.label, { color: colors.text }]}>Comentario</Text>
+        <Text style={[styles.label, { color: colors.text }]}>Cita (opcional)</Text>
+        <TextInput
+          accessibilityLabel="Cita"
+          placeholder="Escribe, pega o captura una frase del libro"
+          placeholderTextColor={colors.textSecondary}
+          multiline
+          editable={!busy}
+          value={quote}
+          onChangeText={setQuote}
+          style={[styles.input, styles.comment, inputColors]}
+        />
+        {isTextRecognitionAvailable ? (
+          <>
+            <LibraryAction label="Capturar cita" onPress={() => void pickImage('camera', true)} disabled={!!busy} secondary />
+            <LibraryAction label="Leer cita desde galería" onPress={() => void pickImage('gallery', true)} disabled={!!busy} secondary />
+          </>
+        ) : <Text style={{ color: colors.textSecondary }}>{textRecognitionUnavailableMessage}</Text>}
+        {busy === 'ocr' && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>Extrayendo texto…</Text>}
+      </View>
+      <View style={styles.field}>
+        <Text style={[styles.label, { color: colors.text }]}>Comentario (opcional)</Text>
         <TextInput
           accessibilityLabel="Comentario"
           placeholder="Escribe tu nota"
@@ -184,17 +249,47 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
       </View>
       <View style={styles.field}>
         <Text style={[styles.label, { color: colors.text }]}>Imagen (opcional)</Text>
-        {imageUri && (
-          <Image source={imageUri} cachePolicy="none" contentFit="contain" accessibilityLabel="Vista previa de la foto" style={styles.preview} />
+        {photo && (
+          <>
+            <Image source={photo.uri} cachePolicy="none" contentFit="contain" accessibilityLabel="Vista previa de la foto" style={styles.preview} />
+            <View style={styles.photoOption}>
+              <Text style={[styles.photoLabel, { color: colors.text }]}>Guardar foto con la nota</Text>
+              <Switch accessibilityLabel="Guardar foto con la nota" value={attachPhoto} onValueChange={setAttachPhoto} disabled={!!busy} trackColor={{ true: colors.accent }} />
+            </View>
+            {isTextRecognitionAvailable && <LibraryAction label="Extraer texto de esta foto" onPress={() => void retryExtraction()} disabled={!!busy} secondary />}
+          </>
         )}
-        <LibraryAction label={imageUri ? 'Cambiar foto de galería' : 'Elegir de la galería'} onPress={() => void pickImage('gallery')} disabled={!!busy} secondary />
+        <LibraryAction label={photo ? 'Cambiar foto de galería' : 'Elegir de la galería'} onPress={() => void pickImage('gallery')} disabled={!!busy} secondary />
         <LibraryAction label="Tomar foto" onPress={() => void pickImage('camera')} disabled={!!busy} secondary />
-        {imageUri && <LibraryAction label="Quitar foto" onPress={() => { setImageUri(null); setError(null); }} disabled={!!busy} secondary />}
+        {photo && <LibraryAction label="Quitar foto" onPress={() => { setPhoto(null); setError(null); }} disabled={!!busy} secondary />}
         {busy === 'photo' && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>Preparando foto…</Text>}
       </View>
       {error && <Text accessibilityRole="alert" style={{ color: colors.error }}>{error}</Text>}
       <LibraryAction label={busy === 'save' ? 'Guardando…' : 'Guardar nota'} onPress={() => void save()} disabled={!!busy} />
       <LibraryAction label="Volver al libro" onPress={() => returnToBook(userBookId)} disabled={!!busy} secondary />
+      <Modal visible={quoteDraft !== null} animationType="slide" onRequestClose={() => setQuoteDraft(null)}>
+        <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+          <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+              <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>Revisar cita</Text>
+              <Text style={{ color: colors.textSecondary }}>Corrige el texto y borra lo que no quieras conservar. Al usarlo se reemplazará el campo Cita.</Text>
+              <TextInput
+                accessibilityLabel="Texto reconocido"
+                multiline
+                value={quoteDraft ?? ''}
+                onChangeText={setQuoteDraft}
+                style={[styles.input, styles.review, inputColors]}
+              />
+              <LibraryAction label="Usar cita" disabled={!quoteDraft?.trim()} onPress={() => {
+                setQuote(quoteDraft?.trim() ?? '');
+                setQuoteDraft(null);
+                setError(null);
+              }} />
+              <LibraryAction label="Cancelar revisión" onPress={() => setQuoteDraft(null)} secondary />
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal>
     </View>
   );
 }
@@ -209,5 +304,8 @@ const styles = StyleSheet.create({
   label: { fontSize: 15, fontWeight: '600' },
   input: { minHeight: 46, padding: 12, fontSize: 16, borderWidth: 1, borderRadius: 12 },
   comment: { minHeight: 100, textAlignVertical: 'top' },
+  review: { minHeight: 240, textAlignVertical: 'top' },
+  photoOption: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  photoLabel: { flex: 1, fontSize: 15 },
   preview: { width: '100%', height: 220, borderRadius: 12 },
 });

@@ -4,6 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { getApiErrorMessage } from '@/api';
 import { useAuth } from '@/auth/provider';
+import { LibraryAction } from '@/components/add-book-button';
+import { NotesExportModal } from '@/components/notes-export-modal';
 import { SectionScreen } from '@/components/section-screen';
 import { mainSections } from '@/constants/main-sections';
 import { useTheme } from '@/hooks/use-theme';
@@ -13,6 +15,7 @@ export default function ProfileScreen() {
   const { user, signOut } = useAuth();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showExport, setShowExport] = useState(false);
   const submitting = useRef(false);
   const initials = user?.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
   const textColor = { color: colors.text };
@@ -54,6 +57,19 @@ export default function ProfileScreen() {
           <Text style={[styles.goalValue, textColor]}>{user?.daily_page_goal} páginas</Text>
         </View>
       </View>
+
+      {user && (
+        <View style={styles.export}>
+          <LibraryAction
+            label="Exportar apuntes"
+            icon={{ ios: 'square.and.arrow.down', android: 'download', web: 'download' }}
+            onPress={() => setShowExport(true)}
+            disabled={isSigningOut}
+            secondary
+          />
+          {showExport && <NotesExportModal key={user.id} userId={user.id} onClose={() => setShowExport(false)} />}
+        </View>
+      )}
 
       {error && <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>{error}</Text>}
       <Pressable
@@ -109,6 +125,7 @@ const styles = StyleSheet.create({
   goalCopy: { flex: 1, gap: 4 },
   goalLabel: { fontSize: 14 },
   goalValue: { fontSize: 18, fontWeight: '600' },
+  export: { marginTop: 16 },
   error: { fontSize: 14, lineHeight: 20, marginTop: 20 },
   signOut: {
     marginTop: 28,

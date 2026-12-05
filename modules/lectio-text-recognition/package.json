@@ -1,0 +1,8 @@
+{
+  "name": "lectio-text-recognition",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reconocimiento local de citas con Google ML Kit",
+  "main": "index.ts",
+  "license": "UNLICENSED"
+}

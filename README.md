@@ -157,7 +157,44 @@ las pantallas sin consultas pueden abrirse normalmente.
 
 ### Agregar libros desde un teléfono
 
-En Biblioteca, toca **+** para llenar el formulario o escanear el ISBN de la contraportada. Para el escaneo, configura `GOOGLE_BOOKS_API_KEY` en el `.env` de FastAPI y reinicia el backend. Inicia Expo con `npx expo start --go` y abre la app en Expo Go en la misma red que FastAPI. Revisa la edición encontrada y toca **Confirmar y guardar**. El libro se agrega como **Por leer**.
+En Biblioteca, toca **+** para llenar el formulario o escanear el ISBN de la contraportada. Para el escaneo, configura `GOOGLE_BOOKS_API_KEY` en el `.env` de FastAPI y reinicia el backend. Inicia Expo con `npx expo start --go` y abre la app en Expo Go en la misma red que FastAPI, o usa la compilación de desarrollo descrita a continuación para disponer también de OCR. Revisa la edición encontrada y toca **Confirmar y guardar**. El libro se agrega como **Por leer**.
+
+### Exportar apuntes
+
+Abre **Perfil → Exportar apuntes**, elige el libro y descarga un archivo **Markdown** o **PDF**. El archivo incluye las citas, los comentarios y las páginas. Las fotos se señalan como adjuntos disponibles en Lectiio.
+
+En Android se elige la carpeta de destino, en iOS se usa el menú del sistema para guardar el archivo y en web se descarga desde el navegador. Si usas una compilación de desarrollo de la app, vuelve a compilarla para incluir Expo Sharing. La función requiere que FastAPI tenga instalado ReportLab y esté actualizado.
+
+### Capturar citas con Google ML Kit
+
+En el detalle de un libro, abre **Agregar nota → Capturar cita**, o **Leer cita desde galería**. El teléfono reconoce el texto original y abre una revisión editable. Corrige errores, elimina el texto sobrante y pulsa **Usar cita** para incorporarlo al formulario. La cita escrita no se reemplaza hasta ese momento. Puedes añadir página y comentario o guardar únicamente la cita.
+
+Las capturas OCR no adjuntan la foto inicialmente. Activa **Guardar foto con la nota** para conservarla; la imagen se convierte a JPEG y se reduce al guardarla. Las fotos adjuntadas mediante las acciones normales mantienen el guardado de imagen activado. **Extraer texto de esta foto** permite reintentar sin volver a capturarla. Quitar la foto no borra la cita revisada.
+
+El módulo local `modules/lectio-text-recognition` utiliza Expo Modules API y los SDK oficiales de Google ML Kit en Kotlin y Swift. Incluye el modelo latino para reconocer español sin conexión desde el primer uso. No requiere API key, configuración de Firebase ni una variable nueva en `.env`. `EXPO_PUBLIC_API_URL` sigue siendo la dirección de FastAPI, incluyendo `/api/v1`, y el guardado requiere conexión.
+
+Antes de utilizarlo, aplica `sql/05_note_quotes.sql` en las bases existentes del backend (después de `04_note_images.sql`) y actualiza FastAPI. Para una base nueva basta con el esquema inicial actualizado.
+
+El OCR necesita una **compilación nativa propia**. Expo Go y web permiten introducir citas manualmente e indican que la captura no está disponible, sin impedir el uso del formulario.
+
+Compilación Android local, con Android Studio, JDK y SDK configurados:
+
+```powershell
+npm install
+npm run android
+```
+
+En macOS, con Xcode, puedes usar `npm run ios`. Expo genera las carpetas nativas; no edites manualmente sus archivos para configurar el OCR. Para crear una compilación de desarrollo en la nube, usa una cuenta Expo y el perfil incluido en `eas.json`:
+
+```powershell
+npx eas-cli@latest build --profile development --platform android
+# Para iOS: sustituye android por ios; necesita la configuración de firma de Apple.
+npx expo start --dev-client
+```
+
+Instala el binario generado en el dispositivo. Vuelve a compilar al cambiar el módulo nativo; una actualización JavaScript no añade ML Kit a un binario anterior.
+
+Para verificar la función en cada plataforma: capturar una página en español con tildes, revisar y editar el texto, cancelar la revisión conservando la cita previa, denegar el permiso de cámara, probar una foto sin texto y reintentar desde galería, extraer texto sin conexión, y guardar con y sin foto. Comprueba que el libro muestre la cita, la página y el comentario confirmados. En web y Expo Go verifica que siga disponible la entrada manual.
 
 ### Notas y calificación en el detalle
 
