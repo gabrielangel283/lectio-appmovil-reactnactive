@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getApiErrorMessage } from '@/api/errors';
 import { useAuth } from '@/auth/provider';
+import { getGitHubCredentials, getGoogleIdToken } from '@/auth/social-auth';
 import { ReadingBook } from '@/components/reading-book';
 import { lectiioColors, lectiioStyles } from '@/constants/lectiio';
 import { Colors } from '@/constants/theme';
@@ -23,12 +25,22 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { loginResolver } from '@/resolvers/login';
 import type { LoginCredentials } from '@/schemas';
 
+const socialOptions = [
+  { method: 'google', label: 'Continuar con Google' },
+  { method: 'github', label: 'Continuar con GitHub' },
+] as const;
+
+type LoginAttempt =
+  | { method: 'password'; credentials: LoginCredentials }
+  | { method: (typeof socialOptions)[number]['method'] };
+
 export default function LoginScreen() {
-  const { signIn } = useAuth();
+  const { signIn, signInWithGoogle, signInWithGitHub } = useAuth();
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const colors = Colors[scheme];
   const styles = loginStyles[scheme];
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [activeMethod, setActiveMethod] = useState<LoginAttempt['method'] | null>(null);
   const submitting = useRef(false);
   const {
     control, handleSubmit, reset, clearErrors, setError, setFocus,
@@ -37,19 +49,32 @@ export default function LoginScreen() {
     defaultValues: { email: '', password: '' },
     resolver: loginResolver,
   });
+  const isBusy = isSubmitting || activeMethod !== null;
+  const showSocialOptions = Platform.OS === 'android' || Platform.OS === 'ios';
 
   function clearFieldError(field: keyof LoginCredentials) {
     clearErrors(field);
     clearErrors('root.server');
   }
 
-  async function enterApp(credentials: LoginCredentials) {
+  async function enterApp(attempt: LoginAttempt) {
     if (submitting.current) return;
     Keyboard.dismiss();
     clearErrors('root.server');
     submitting.current = true;
+    setActiveMethod(attempt.method);
     try {
-      await signIn(credentials);
+      if (attempt.method === 'password') {
+        await signIn(attempt.credentials);
+      } else if (attempt.method === 'google') {
+        const idToken = await getGoogleIdToken();
+        if (!idToken) return;
+        await signInWithGoogle(idToken);
+      } else {
+        const credentials = await getGitHubCredentials();
+        if (!credentials) return;
+        await signInWithGitHub(credentials);
+      }
       reset();
       setIsPasswordVisible(false);
       // Stack.Protected abre las rutas privadas cuando cambia la sesión.
@@ -60,11 +85,13 @@ export default function LoginScreen() {
       });
     } finally {
       submitting.current = false;
+      setActiveMethod(null);
     }
   }
 
   function submit() {
-    return handleSubmit(enterApp)();
+    if (submitting.current) return;
+    return handleSubmit((credentials) => enterApp({ method: 'password', credentials }))();
   }
 
   return (
@@ -101,7 +128,7 @@ export default function LoginScreen() {
                     autoCorrect={false}
                     keyboardAppearance={scheme}
                     keyboardType="email-address"
-                    editable={!isSubmitting}
+                    editable={!isBusy}
                     value={field.value}
                     onBlur={field.onBlur}
                     onChangeText={(value) => {
@@ -138,7 +165,7 @@ export default function LoginScreen() {
                       autoCorrect={false}
                       keyboardAppearance={scheme}
                       returnKeyType="done"
-                      editable={!isSubmitting}
+                      editable={!isBusy}
                       value={field.value}
                       onBlur={field.onBlur}
                       onChangeText={(value) => {
@@ -153,8 +180,8 @@ export default function LoginScreen() {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={isPasswordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                      accessibilityState={{ disabled: isSubmitting }}
-                      disabled={isSubmitting}
+                      accessibilityState={{ disabled: isBusy }}
+                      disabled={isBusy}
                       onPress={() => setIsPasswordVisible((visible) => !visible)}
                       style={({ pressed }) => [styles.passwordToggle, pressed && lectiioStyles.pressed]}>
                       <SymbolView
@@ -181,13 +208,13 @@ export default function LoginScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}
-              disabled={isSubmitting}
+              accessibilityState={{ disabled: isBusy, busy: isSubmitting }}
+              disabled={isBusy}
               onPress={() => void submit()}
               style={({ pressed }) => [
                 lectiioStyles.button,
                 styles.submit,
-                isSubmitting && lectiioStyles.pressed,
+                isBusy && lectiioStyles.pressed,
                 pressed && lectiioStyles.pressed,
               ]}>
               {isSubmitting && <ActivityIndicator color={lectiioColors.white} />}
@@ -195,6 +222,26 @@ export default function LoginScreen() {
                 {isSubmitting ? 'Iniciando sesión…' : 'Iniciar sesión'}
               </Text>
             </Pressable>
+            {showSocialOptions && (
+              <View style={styles.socialOptions}>
+                {socialOptions.map(({ method, label }) => (
+                  <Pressable
+                    key={method}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isBusy, busy: activeMethod === method }}
+                    disabled={isBusy}
+                    onPress={() => void enterApp({ method })}
+                    style={({ pressed }) => [
+                      lectiioStyles.button,
+                      styles.socialButton,
+                      (pressed || isBusy) && lectiioStyles.pressed,
+                    ]}>
+                    {activeMethod === method && <ActivityIndicator color={colors.text} />}
+                    <Text style={[lectiioStyles.buttonText, styles.socialButtonText]}>{label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -299,6 +346,20 @@ function createLoginStyles(colors: (typeof Colors)[keyof typeof Colors]) {
       marginTop: 3,
       backgroundColor: colors.button,
       backgroundImage: colors.buttonGradient,
+    },
+    socialOptions: {
+      gap: 10,
+    },
+    socialButton: {
+      minHeight: 50,
+      paddingVertical: 12,
+      backgroundColor: colors.field,
+      borderColor: colors.fieldBorder,
+      borderWidth: 1,
+    },
+    socialButtonText: {
+      flexShrink: 1,
+      color: colors.text,
     },
     invalidInput: {
       borderColor: colors.error,

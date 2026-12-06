@@ -49,14 +49,15 @@ async function setup(platform: 'android' | 'web' = 'android') {
     queryClient.clear();
   });
 
-  apiClient.defaults.baseURL = 'https://api.example.test/api/v1';
+  apiClient.defaults.baseURL = 'https://api.example.test/api';
   apiClient.defaults.adapter = async () => { throw new Error('Falta simular la respuesta HTTP.'); };
-  const { authenticate, logout, validateSession } = await import('@/api/auth');
+  const { authenticate, authenticateGitHub, authenticateGoogle, logout, validateSession } = await import('@/api/auth');
   const { ApiError, getApiErrorMessage, normalizeApiError } = await import('@/api/errors');
   const { getBooksForUser } = await import('@/api/user');
   return {
     apiClient, queryClient, tokenStore, state, clear,
-    authenticate, logout, validateSession, ApiError, getApiErrorMessage, normalizeApiError, getBooksForUser,
+    authenticate, authenticateGitHub, authenticateGoogle, logout, validateSession,
+    ApiError, getApiErrorMessage, normalizeApiError, getBooksForUser,
   };
 }
 
@@ -143,6 +144,30 @@ test('401 de login conserva el mensaje y no cierra la sesión existente', async 
   expect(device.getItemAsync).not.toHaveBeenCalled();
   expect(device.deleteItemAsync).not.toHaveBeenCalled();
   expect(state.sessionChanges).toStrictEqual([]);
+});
+
+test.each(['google', 'github'] as const)('el acceso con %s envía las credenciales sin Bearer previo', async (provider) => {
+  const { apiClient, authenticateGoogle, authenticateGitHub, state } = await setup();
+  const githubCredentials = { code: 'provider-code', redirect_uri: 'lectio://auth/github', code_verifier: 'a'.repeat(43) };
+  const credentials = provider === 'google' ? { id_token: 'google-id-token' } : githubCredentials;
+  const user = { id: 1, name: 'Ana', email: 'ana@example.com', daily_page_goal: 20 };
+  const login = () => provider === 'google' ? authenticateGoogle('google-id-token') : authenticateGitHub(githubCredentials);
+  apiClient.defaults.adapter = async (config) => {
+    expect(config.url).toBe(`/auth/${provider}`);
+    expect(config.method).toBe('post');
+    expect(config.headers.has('Authorization')).toBe(false);
+    expect(JSON.parse(config.data)).toStrictEqual(credentials);
+    return { status: 200, data: { access_token: 'lectio-token', token_type: 'bearer', user }, config, headers: {}, statusText: 'OK' };
+  };
+  await expect(login()).resolves.toMatchObject({ access_token: 'lectio-token', user });
+
+  apiClient.defaults.adapter = httpError(401, { detail: 'Credencial del proveedor inválida.' });
+  await expect(login()).rejects.toMatchObject({ code: 'UNAUTHORIZED', message: 'Credencial del proveedor inválida.' });
+  expect(state.token).toBe('test-token');
+  expect(state.sessionChanges).toStrictEqual([]);
+  expect(device.getItemAsync).not.toHaveBeenCalled();
+  expect(device.setItemAsync).not.toHaveBeenCalled();
+  expect(device.deleteItemAsync).not.toHaveBeenCalled();
 });
 
 test('403 no elimina el token ni invalida la sesión', async () => {

@@ -17,14 +17,31 @@ export type LoginResponse = {
   user: User;
 };
 
-export async function authenticate(credentials: LoginCredentials): Promise<LoginResponse> {
-  const { data } = await apiClient.post<LoginResponse>('/auth/login', credentials);
+export type GitHubCredentials = {
+  code: string;
+  redirect_uri: string;
+  code_verifier: string;
+};
 
+async function requestSession(path: string, credentials: LoginCredentials | { id_token: string } | GitHubCredentials) {
+  const { data } = await apiClient.post<LoginResponse>(path, credentials);
   if (typeof data?.access_token !== 'string' || !data.access_token.trim() || !data.user) {
     throw new ApiError('El servidor no devolvió un token válido.', 'UNAUTHORIZED', 401);
   }
 
   return data;
+}
+
+export function authenticate(credentials: LoginCredentials): Promise<LoginResponse> {
+  return requestSession('/auth/login', credentials);
+}
+
+export function authenticateGoogle(idToken: string): Promise<LoginResponse> {
+  return requestSession('/auth/google', { id_token: idToken });
+}
+
+export function authenticateGitHub(credentials: GitHubCredentials): Promise<LoginResponse> {
+  return requestSession('/auth/github', credentials);
 }
 
 export async function validateSession(token: string, signal: AbortSignal): Promise<User> {

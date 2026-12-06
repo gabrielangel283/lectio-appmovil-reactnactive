@@ -13,7 +13,7 @@ Lectio (marca visible Lectiio) es una aplicación de seguimiento de libros y lec
 
 ## API y sesión
 
-- Configurar `EXPO_PUBLIC_API_URL` con la URL del backend incluyendo `/api/v1`. Las variables `EXPO_PUBLIC_` son públicas; mantener credenciales y tokens fuera de ellas y de los commits.
+- Configurar `EXPO_PUBLIC_API_URL` con la URL del backend incluyendo `/api`. Las variables `EXPO_PUBLIC_` son públicas; mantener credenciales y tokens fuera de ellas y de los commits.
 - Reutilizar `apiClient` y los hooks de `@/api`. El cliente añade el Bearer y normaliza errores con `ApiError`; `getApiErrorMessage()` prepara sus mensajes para la interfaz.
 - Obtener el usuario mediante `useAuth()` y su `user.id` para las consultas personales. El token se guarda en SecureStore en Android/iOS y solo en memoria en web. El proveedor valida la sesión guardada antes de abrir las rutas privadas.
 - `ApiProvider` y `AuthProvider` ya están montados en el layout raíz. La caché de TanStack Query vive en memoria y se limpia al cambiar o invalidar la sesión.

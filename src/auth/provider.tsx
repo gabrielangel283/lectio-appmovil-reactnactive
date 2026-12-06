@@ -8,7 +8,17 @@ import {
   useState,
 } from 'react';
 
-import { authenticate, logout, type LoginCredentials, type User, validateSession } from '@/api/auth';
+import {
+  authenticate,
+  authenticateGitHub,
+  authenticateGoogle,
+  type GitHubCredentials,
+  type LoginCredentials,
+  type LoginResponse,
+  logout,
+  type User,
+  validateSession,
+} from '@/api/auth';
 import { queryClient } from '@/api/query-client';
 
 import { getAccessToken, removeAccessToken, saveAccessToken, subscribeToSession } from './token-store';
@@ -18,6 +28,8 @@ type AuthContextValue = {
   isAuthenticated: boolean;
   isLoading: boolean;
   signIn: (credentials: LoginCredentials) => Promise<void>;
+  signInWithGoogle: (idToken: string) => Promise<void>;
+  signInWithGitHub: (credentials: GitHubCredentials) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -68,12 +80,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
-  const signIn = useCallback(async (credentials: LoginCredentials) => {
-    const session = await authenticate(credentials);
+  const saveSession = useCallback(async (session: LoginResponse) => {
     queryClient.clear();
     await saveAccessToken(session.access_token);
     setUser(session.user);
   }, []);
+
+  const signIn = useCallback(async (credentials: LoginCredentials) => {
+    await saveSession(await authenticate(credentials));
+  }, [saveSession]);
+
+  const signInWithGoogle = useCallback(async (idToken: string) => {
+    await saveSession(await authenticateGoogle(idToken));
+  }, [saveSession]);
+
+  const signInWithGitHub = useCallback(async (credentials: GitHubCredentials) => {
+    await saveSession(await authenticateGitHub(credentials));
+  }, [saveSession]);
 
   const signOut = useCallback(async () => {
     const sessionToken = await getAccessToken();
@@ -88,8 +111,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
 
   const value = useMemo(() => ({
-    user, isAuthenticated: Boolean(token && user), isLoading, signIn, signOut,
-  }), [user, token, isLoading, signIn, signOut]);
+    user, isAuthenticated: Boolean(token && user), isLoading, signIn, signInWithGoogle, signInWithGitHub, signOut,
+  }), [user, token, isLoading, signIn, signInWithGoogle, signInWithGitHub, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

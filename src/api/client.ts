@@ -18,7 +18,7 @@ export const apiClient = create({
 apiClient.interceptors.request.use(async (config) => {
   if (!config.baseURL) {
     throw new ApiError(
-      'Configura EXPO_PUBLIC_API_URL en .env.local incluyendo /api/v1.',
+      'Configura EXPO_PUBLIC_API_URL en .env.local incluyendo /api.',
       'CONFIGURATION_ERROR',
     );
   }
@@ -41,7 +41,7 @@ apiClient.interceptors.request.use(async (config) => {
 });
 
 function isPublicAuthRequest(url?: string): boolean {
-  return /(?:^|\/)auth\/(?:login|register)\/?$/.test(url?.split(/[?#]/)[0] ?? '');
+  return /(?:^|\/)auth\/(?:login|register|google|github)\/?$/.test(url?.split(/[?#]/)[0] ?? '');
 }
 
 async function expireSession(token: string): Promise<void> {

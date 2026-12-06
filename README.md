@@ -28,8 +28,8 @@ You can start developing by editing the files inside the **src/app** directory. 
 ## Navegación interna
 
 El flujo sin sesión es bienvenida (`/`) → login (`/login`). El login llama a
-`POST /api/v1/auth/login`; al recibir y guardar un token válido se habilita Inicio (`/inicio`).
-Al abrir la app se restaura el token y se verifica con `GET /api/v1/auth/me` antes de
+`POST /api/auth/login`; al recibir y guardar un token válido se habilita Inicio (`/inicio`).
+Al abrir la app se restaura el token y se verifica con `GET /api/auth/me` antes de
 mostrar las rutas privadas. Mientras se verifica se muestra una pantalla de carga.
 Si la sesión guardada es válida, se entra directamente a Inicio sin pasar por bienvenida ni login.
 
@@ -139,14 +139,14 @@ Desde PowerShell, copia el ejemplo y edita `.env.local` (ignorado por Git):
 Copy-Item .env.example .env.local
 ```
 
-`EXPO_PUBLIC_API_URL` debe incluir el prefijo real del backend, `/api/v1`:
+`EXPO_PUBLIC_API_URL` debe incluir el prefijo real del backend, `/api`:
 
 | Entorno | URL de desarrollo |
 | --- | --- |
-| Emulador Android estándar | `http://10.0.2.2:8000/api/v1` |
-| iOS Simulator (en macOS) | `http://localhost:8000/api/v1` |
-| Expo Web en la computadora del backend | `http://localhost:8000/api/v1` |
-| Dispositivo físico en la misma red | `http://<IP-LAN-de-tu-computadora>:8000/api/v1` |
+| Emulador Android estándar | `http://10.0.2.2:8000/api` |
+| iOS Simulator (en macOS) | `http://localhost:8000/api` |
+| Expo Web en la computadora del backend | `http://localhost:8000/api` |
+| Dispositivo físico en la misma red | `http://<IP-LAN-de-tu-computadora>:8000/api` |
 
 Para un dispositivo físico, inicia FastAPI con `python -m uvicorn main:app --host 0.0.0.0 --port 8000`
 desde el proyecto backend y permite el puerto en el firewall local. Para web, el backend debe permitir
@@ -154,6 +154,13 @@ el origen que muestra Expo en su configuración CORS. En producción, configura 
 Recarga completamente la app después de cambiar la variable. Las variables `EXPO_PUBLIC_` son públicas:
 no incluyas tokens ni secretos. Si falta la URL, la primera consulta mostrará un error de configuración;
 las pantallas sin consultas pueden abrirse normalmente.
+
+### Configurar el inicio de sesión con Google y GitHub
+
+1. Para una base nueva, aplica `sql/01_schema.sql`. Si tu base es anterior al inicio de sesión social, aplica `sql/07_social_auth.sql`. Despliega la versión de FastAPI que acepta `code_verifier` en `POST /auth/github`.
+2. En Google Cloud, conserva el cliente OAuth de tipo **Aplicación web**. Copia su ID en `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` en `.env.local` y en `GOOGLE_CLIENT_IDS` en el `.env` de FastAPI. En el mismo proyecto, ve a **Clientes → Crear cliente → Android**. Registra el paquete `com.lectio.app` y el SHA-1 del certificado que firma la app que vas a instalar. Para una compilación local en Windows, ejecuta `./gradlew.bat :app:signingReport` desde `android` y copia el SHA-1 de la variante `debug`. El ID Android queda registrado en Google Cloud. Si más adelante compilas para iOS, crea el cliente de tipo iOS para `com.lectio.app` y completa `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`.
+3. En la OAuth App de GitHub, registra `lectio://auth/github` como **Authorization callback URL**. Usa el mismo ID en `EXPO_PUBLIC_GITHUB_CLIENT_ID` en la app y en `GITHUB_CLIENT_ID` en FastAPI. Define `GITHUB_CLIENT_SECRET` en FastAPI. Lectiio solicita `user:email` para obtener el correo primario verificado.
+4. Genera una compilación de desarrollo con `npx expo run:android`. Si usas EAS, ejecuta `npx eas-cli@latest build --profile development --platform android`, configura los mismos IDs públicos en el entorno de compilación y registra en Google Cloud el SHA-1 de la firma de EAS si es distinto al local. Expo Go no admite estos flujos. Expo Web usa el acceso por correo y contraseña.
 
 ### Agregar libros desde un teléfono
 
@@ -171,7 +178,7 @@ En el detalle de un libro, abre **Agregar nota → Capturar cita**, o **Leer cit
 
 Las capturas OCR no adjuntan la foto inicialmente. Activa **Guardar foto con la nota** para conservarla; la imagen se convierte a JPEG y se reduce al guardarla. Las fotos adjuntadas mediante las acciones normales mantienen el guardado de imagen activado. **Extraer texto de esta foto** permite reintentar sin volver a capturarla. Quitar la foto no borra la cita revisada.
 
-El módulo local `modules/lectio-text-recognition` utiliza Expo Modules API y los SDK oficiales de Google ML Kit en Kotlin y Swift. Incluye el modelo latino para reconocer español sin conexión desde el primer uso. No requiere API key, configuración de Firebase ni una variable nueva en `.env`. `EXPO_PUBLIC_API_URL` sigue siendo la dirección de FastAPI, incluyendo `/api/v1`, y el guardado requiere conexión.
+El módulo local `modules/lectio-text-recognition` utiliza Expo Modules API y los SDK oficiales de Google ML Kit en Kotlin y Swift. Incluye el modelo latino para reconocer español sin conexión desde el primer uso. No requiere API key, configuración de Firebase ni una variable nueva en `.env`. `EXPO_PUBLIC_API_URL` sigue siendo la dirección de FastAPI, incluyendo `/api`, y el guardado requiere conexión.
 
 Antes de utilizarlo, aplica `sql/05_note_quotes.sql` en las bases existentes del backend (después de `04_note_images.sql`) y actualiza FastAPI. Para una base nueva basta con el esquema inicial actualizado.
 
