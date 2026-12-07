@@ -2,8 +2,10 @@ import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useCallback, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, getApiErrorMessage, queryClient, useBooksForUser } from '@/api';
@@ -16,7 +18,27 @@ import { useTheme } from '@/hooks/use-theme';
 import { parseUserBookId } from '@/utils/library';
 import { isTextRecognitionAvailable, recognizeQuote, textRecognitionUnavailableMessage } from '../../modules/lectio-text-recognition';
 
-async function prepareNotePhoto(asset: ImagePicker.ImagePickerAsset): Promise<string> {
+type NotePhoto = Pick<ImagePicker.ImagePickerAsset, 'uri' | 'width' | 'height'>;
+type NoteFields = {
+  quote: string;
+  comment: string;
+  page: string;
+  photo: NotePhoto | null;
+  attachPhoto: boolean;
+};
+
+const icons = {
+  scan: { ios: 'text.viewfinder', android: 'document_scanner', web: 'document_scanner' },
+  scanGallery: { ios: 'text.below.photo', android: 'image_search', web: 'image_search' },
+  gallery: { ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' },
+  camera: { ios: 'camera', android: 'camera_alt', web: 'camera_alt' },
+  remove: { ios: 'trash', android: 'delete_outline', web: 'delete_outline' },
+  confirm: { ios: 'checkmark', android: 'check', web: 'check' },
+  back: { ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' },
+  cancel: { ios: 'xmark', android: 'close', web: 'close' },
+} as const;
+
+async function prepareNotePhoto(asset: NotePhoto): Promise<string> {
   const photo = ImageManipulator.manipulate(asset.uri);
   try {
     if (Math.max(asset.width, asset.height) > 2048) {
@@ -65,12 +87,86 @@ export default function AddNoteScreen() {
               ) : (
                 <LibraryFeedback title="Cargando el libro…" loading />
               )}
-              <LibraryAction label="Volver" onPress={() => returnToBook(id)} secondary />
+              <LibraryAction label="Volver" icon={icons.back} onPress={() => returnToBook(id)} secondary />
             </>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+function NoteTextField({ control, name, label, accessibilityLabel, placeholder, disabled, multiline, validate, onEdit }: {
+  control: Control<NoteFields>;
+  name: 'quote' | 'comment' | 'page';
+  label: string;
+  accessibilityLabel: string;
+  placeholder: string;
+  disabled: boolean;
+  multiline?: boolean;
+  validate?: (value: string) => true | string;
+  onEdit?: () => void;
+}) {
+  const colors = useTheme();
+  return (
+    <Controller
+      control={control}
+      name={name}
+      rules={{ validate }}
+      render={({ field, fieldState: { error } }) => (
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
+          <TextInput
+            ref={field.ref}
+            accessibilityLabel={accessibilityLabel}
+            aria-invalid={!!error}
+            placeholder={placeholder}
+            placeholderTextColor={colors.textSecondary}
+            multiline={multiline}
+            inputMode={name === 'page' ? 'numeric' : undefined}
+            editable={!disabled}
+            value={field.value}
+            onBlur={field.onBlur}
+            onChangeText={(value) => {
+              field.onChange(value);
+              onEdit?.();
+            }}
+            style={[styles.input, multiline && styles.comment, {
+              color: colors.text,
+              backgroundColor: colors.field,
+              borderColor: error ? colors.error : colors.fieldBorder,
+            }]}
+          />
+          {error && <Text accessibilityRole="alert" style={{ color: colors.error }}>{error.message}</Text>}
+        </View>
+      )}
+    />
+  );
+}
+
+function NoteOption({ label, icon, disabled, onPress }: {
+  label: string;
+  icon: SymbolViewProps['name'];
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const colors = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.option, {
+        backgroundColor: pressed ? colors.backgroundSelected : colors.backgroundElement,
+        borderColor: pressed ? colors.accent : colors.border,
+        opacity: disabled ? 0.6 : 1,
+      }]}>
+      <View style={[styles.optionIcon, { backgroundColor: colors.backgroundSelected }]}>
+        <SymbolView name={icon} size={20} tintColor={colors.accent} aria-hidden />
+      </View>
+      <Text style={[styles.optionLabel, { color: colors.text }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -81,14 +177,13 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
   title: string;
 }) {
   const colors = useTheme();
-  const [comment, setComment] = useState('');
-  const [quote, setQuote] = useState('');
+  const { control, clearErrors, handleSubmit, setError, setValue, formState: { errors, isSubmitting } } = useForm<NoteFields>({
+    defaultValues: { quote: '', comment: '', page: '', photo: null, attachPhoto: true },
+  });
+  const photo = useWatch({ control, name: 'photo' });
   const [quoteDraft, setQuoteDraft] = useState<string | null>(null);
-  const [page, setPage] = useState('');
-  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
-  const [attachPhoto, setAttachPhoto] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'photo' | 'ocr' | 'save' | null>(null);
+  const [mediaAction, setMediaAction] = useState<'photo' | 'ocr' | null>(null);
+  const busy = mediaAction !== null || isSubmitting;
   const action = useRef(false);
   const focusRef = useRef(false);
   useFocusEffect(useCallback(() => {
@@ -97,76 +192,83 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
   }, []));
 
   const inputColors = { color: colors.text, borderColor: colors.fieldBorder, backgroundColor: colors.field };
+  const clearContentError = () => {
+    if (errors.root?.content) clearErrors('root.content');
+  };
+
+  function validatePage(value: string) {
+    const page = value.trim();
+    const number = Number(page);
+    return !page || (/^\d+$/.test(page) && Number.isInteger(number) && number >= 1 && number <= totalPages)
+      ? true
+      : `Ingresa una página entre 1 y ${totalPages}.`;
+  }
 
   async function extractQuote(uri: string) {
-    setBusy('ocr');
+    setMediaAction('ocr');
     try {
       const text = await recognizeQuote(uri);
       if (focusRef.current) setQuoteDraft(text);
     } catch (failure) {
-      if (focusRef.current) setError(failure instanceof Error ? failure.message : 'No se pudo extraer el texto. Intenta otra vez.');
+      if (focusRef.current) setError('root.media', {
+        message: failure instanceof Error ? failure.message : 'No se pudo extraer el texto. Intenta otra vez.',
+      });
     }
   }
 
   async function retryExtraction() {
     if (action.current || !photo) return;
     action.current = true;
-    setError(null);
+    clearErrors('root.media');
     try {
       await extractQuote(photo.uri);
     } finally {
       action.current = false;
-      setBusy(null);
+      setMediaAction(null);
     }
   }
 
   async function pickImage(source: 'gallery' | 'camera', extract = false) {
     if (action.current) return;
     action.current = true;
-    setBusy('photo');
-    setError(null);
+    setMediaAction('photo');
+    clearErrors('root.media');
     try {
       if (source === 'camera' && Platform.OS !== 'web') {
         const permission = await ImagePicker.requestCameraPermissionsAsync();
         if (!permission.granted) {
-          setError('Activa el permiso de cámara en los ajustes o elige una foto de la galería.');
+          setError('root.media', { message: 'Activa el permiso de cámara en los ajustes o elige una foto de la galería.' });
           return;
         }
       }
       const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsMultipleSelection: false };
       const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       if (result.canceled || !focusRef.current) return;
-      const asset = result.assets[0];
-      setPhoto(asset);
-      setAttachPhoto(!extract);
+      const { uri, width, height } = result.assets[0];
+      setValue('photo', { uri, width, height }, { shouldDirty: true });
+      setValue('attachPhoto', !extract, { shouldDirty: true });
+      clearErrors('root.save');
+      if (!extract) clearContentError();
       // El OCR recibe la fotografía original; la reducción solo se realiza al adjuntarla.
-      if (extract) await extractQuote(asset.uri);
+      if (extract) await extractQuote(uri);
     } catch {
-      setError('No se pudo preparar la foto. Intenta elegir otra imagen.');
+      setError('root.media', { message: 'No se pudo preparar la foto. Intenta elegir otra imagen.' });
     } finally {
       action.current = false;
-      setBusy(null);
+      setMediaAction(null);
     }
   }
 
-  async function save() {
-    if (action.current) return;
+  async function save({ comment, quote, page, photo, attachPhoto }: NoteFields) {
     const text = comment.trim();
     const quoteText = quote.trim();
     const pageText = page.trim();
     const pageNumber = pageText ? Number(pageText) : null;
     if (!text && !quoteText && !(photo && attachPhoto)) {
-      setError('Escribe una cita, un comentario o adjunta una imagen.');
-      return;
-    }
-    if (pageNumber !== null && (!/^\d+$/.test(pageText) || !Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > totalPages)) {
-      setError(`Ingresa una página entre 1 y ${totalPages}.`);
+      setError('root.content', { message: 'Escribe una cita, un comentario o adjunta una imagen.' });
       return;
     }
 
-    action.current = true;
-    setBusy('save');
-    setError(null);
     try {
       const token = await getAccessToken();
       if (!token) return;
@@ -175,7 +277,7 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
         try {
           imageUri = await prepareNotePhoto(photo);
         } catch {
-          setError('No se pudo preparar la foto. Intenta otra vez o guarda la nota sin adjuntarla.');
+          setError('root.save', { message: 'No se pudo preparar la foto. Intenta otra vez o guarda la nota sin adjuntarla.' });
           return;
         }
       }
@@ -191,12 +293,21 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
       void queryClient.invalidateQueries({ queryKey: key });
       if (focusRef.current) returnToBook(userBookId);
     } catch (failure) {
-      setError(failure instanceof ApiError && failure.status === 413
-        ? 'La imagen debe pesar como máximo 5 MB. Elige otra foto.'
-        : getApiErrorMessage(failure));
+      setError('root.save', {
+        message: failure instanceof ApiError && failure.status === 413
+          ? 'La imagen debe pesar como máximo 5 MB. Elige otra foto.'
+          : getApiErrorMessage(failure),
+      });
+    }
+  }
+
+  async function submit() {
+    if (action.current) return;
+    action.current = true;
+    try {
+      await handleSubmit(save)();
     } finally {
       action.current = false;
-      setBusy(null);
     }
   }
 
@@ -204,69 +315,91 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
     <View style={styles.form}>
       <Text style={[styles.title, { color: colors.textSecondary }]}>{title}</Text>
       <View style={styles.field}>
-        <Text style={[styles.label, { color: colors.text }]}>Cita (opcional)</Text>
-        <TextInput
+        <NoteTextField
+          control={control}
+          name="quote"
+          label="Cita (opcional)"
           accessibilityLabel="Cita"
           placeholder="Escribe, pega o captura una frase del libro"
-          placeholderTextColor={colors.textSecondary}
           multiline
-          editable={!busy}
-          value={quote}
-          onChangeText={setQuote}
-          style={[styles.input, styles.comment, inputColors]}
+          disabled={busy}
+          onEdit={clearContentError}
         />
         {isTextRecognitionAvailable ? (
-          <>
-            <LibraryAction label="Capturar cita" onPress={() => void pickImage('camera', true)} disabled={!!busy} secondary />
-            <LibraryAction label="Leer cita desde galería" onPress={() => void pickImage('gallery', true)} disabled={!!busy} secondary />
-          </>
-        ) : <Text style={{ color: colors.textSecondary }}>{textRecognitionUnavailableMessage}</Text>}
-        {busy === 'ocr' && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>Extrayendo texto…</Text>}
+          <View style={styles.optionRow}>
+            <NoteOption label="Capturar cita" icon={icons.scan} onPress={() => void pickImage('camera', true)} disabled={busy} />
+            <NoteOption label="Leer cita desde galería" icon={icons.scanGallery} onPress={() => void pickImage('gallery', true)} disabled={busy} />
+          </View>
+        ) : <Text style={[styles.hint, { color: colors.textSecondary }]}>{textRecognitionUnavailableMessage}</Text>}
+        {mediaAction === 'ocr' && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>Extrayendo texto…</Text>}
       </View>
-      <View style={styles.field}>
-        <Text style={[styles.label, { color: colors.text }]}>Comentario (opcional)</Text>
-        <TextInput
-          accessibilityLabel="Comentario"
-          placeholder="Escribe tu nota"
-          placeholderTextColor={colors.textSecondary}
-          multiline
-          editable={!busy}
-          value={comment}
-          onChangeText={setComment}
-          style={[styles.input, styles.comment, inputColors]}
-        />
-      </View>
-      <View style={styles.field}>
-        <Text style={[styles.label, { color: colors.text }]}>Página (opcional)</Text>
-        <TextInput
-          accessibilityLabel="Página (opcional)"
-          inputMode="numeric"
-          editable={!busy}
-          value={page}
-          onChangeText={setPage}
-          style={[styles.input, inputColors]}
-        />
-      </View>
-      <View style={styles.field}>
+      <NoteTextField
+        control={control}
+        name="comment"
+        label="Comentario (opcional)"
+        accessibilityLabel="Comentario"
+        placeholder="Escribe tu nota"
+        multiline
+        disabled={busy}
+        onEdit={clearContentError}
+      />
+      <NoteTextField
+        control={control}
+        name="page"
+        label="Página (opcional)"
+        accessibilityLabel="Página (opcional)"
+        placeholder={`De 1 a ${totalPages}`}
+        disabled={busy}
+        validate={validatePage}
+      />
+      <View style={[styles.photoPanel, { backgroundColor: colors.field, borderColor: colors.border }]}>
         <Text style={[styles.label, { color: colors.text }]}>Imagen (opcional)</Text>
         {photo && (
           <>
-            <Image source={photo.uri} cachePolicy="none" contentFit="contain" accessibilityLabel="Vista previa de la foto" style={styles.preview} />
+            <Image source={photo.uri} cachePolicy="none" contentFit="contain" accessibilityLabel="Vista previa de la foto" style={[styles.preview, { backgroundColor: colors.background }]} />
             <View style={styles.photoOption}>
               <Text style={[styles.photoLabel, { color: colors.text }]}>Guardar foto con la nota</Text>
-              <Switch accessibilityLabel="Guardar foto con la nota" value={attachPhoto} onValueChange={setAttachPhoto} disabled={!!busy} trackColor={{ true: colors.accent }} />
+              <Controller
+                control={control}
+                name="attachPhoto"
+                render={({ field }) => (
+                  <Switch
+                    accessibilityLabel="Guardar foto con la nota"
+                    value={field.value}
+                    onValueChange={(value) => {
+                      field.onChange(value);
+                      if (value) clearContentError();
+                    }}
+                    disabled={busy}
+                    trackColor={{ true: colors.accent }}
+                  />
+                )}
+              />
             </View>
-            {isTextRecognitionAvailable && <LibraryAction label="Extraer texto de esta foto" onPress={() => void retryExtraction()} disabled={!!busy} secondary />}
+            {isTextRecognitionAvailable && (
+              <LibraryAction label="Extraer texto de esta foto" icon={icons.scan} onPress={() => void retryExtraction()} disabled={busy} secondary />
+            )}
           </>
         )}
-        <LibraryAction label={photo ? 'Cambiar foto de galería' : 'Elegir de la galería'} onPress={() => void pickImage('gallery')} disabled={!!busy} secondary />
-        <LibraryAction label="Tomar foto" onPress={() => void pickImage('camera')} disabled={!!busy} secondary />
-        {photo && <LibraryAction label="Quitar foto" onPress={() => { setPhoto(null); setError(null); }} disabled={!!busy} secondary />}
-        {busy === 'photo' && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>Preparando foto…</Text>}
+        <View style={styles.optionRow}>
+          <NoteOption label={photo ? 'Cambiar foto de galería' : 'Elegir de la galería'} icon={icons.gallery} onPress={() => void pickImage('gallery')} disabled={busy} />
+          <NoteOption label="Tomar foto" icon={icons.camera} onPress={() => void pickImage('camera')} disabled={busy} />
+        </View>
+        {photo && (
+          <LibraryAction label="Quitar foto" icon={icons.remove} onPress={() => {
+            setValue('photo', null, { shouldDirty: true });
+            clearErrors('root');
+          }} disabled={busy} secondary />
+        )}
+        {mediaAction === 'photo' && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>Preparando foto…</Text>}
+        {errors.root?.media && <Text accessibilityRole="alert" style={{ color: colors.error }}>{errors.root.media.message}</Text>}
       </View>
-      {error && <Text accessibilityRole="alert" style={{ color: colors.error }}>{error}</Text>}
-      <LibraryAction label={busy === 'save' ? 'Guardando…' : 'Guardar nota'} onPress={() => void save()} disabled={!!busy} />
-      <LibraryAction label="Volver al libro" onPress={() => returnToBook(userBookId)} disabled={!!busy} secondary />
+      <View style={styles.actions}>
+        {errors.root?.content && <Text accessibilityRole="alert" style={{ color: colors.error }}>{errors.root.content.message}</Text>}
+        {errors.root?.save && <Text accessibilityRole="alert" style={{ color: colors.error }}>{errors.root.save.message}</Text>}
+        <LibraryAction label={isSubmitting ? 'Guardando…' : 'Guardar nota'} icon={icons.confirm} onPress={() => void submit()} disabled={busy} />
+        <LibraryAction label="Volver al libro" icon={icons.back} onPress={() => returnToBook(userBookId)} disabled={busy} secondary />
+      </View>
       <Modal visible={quoteDraft !== null} animationType="slide" onRequestClose={() => setQuoteDraft(null)}>
         <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
           <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -280,12 +413,13 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
                 onChangeText={setQuoteDraft}
                 style={[styles.input, styles.review, inputColors]}
               />
-              <LibraryAction label="Usar cita" disabled={!quoteDraft?.trim()} onPress={() => {
-                setQuote(quoteDraft?.trim() ?? '');
+              <LibraryAction label="Usar cita" icon={icons.confirm} disabled={!quoteDraft?.trim()} onPress={() => {
+                if (!quoteDraft?.trim()) return;
+                setValue('quote', quoteDraft.trim(), { shouldDirty: true });
                 setQuoteDraft(null);
-                setError(null);
+                clearContentError();
               }} />
-              <LibraryAction label="Cancelar revisión" onPress={() => setQuoteDraft(null)} secondary />
+              <LibraryAction label="Cancelar revisión" icon={icons.cancel} onPress={() => setQuoteDraft(null)} secondary />
             </ScrollView>
           </KeyboardAvoidingView>
         </SafeAreaView>
@@ -301,10 +435,17 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '600' },
   form: { gap: 16 },
   field: { gap: 8 },
-  label: { fontSize: 15, fontWeight: '600' },
+  label: { fontSize: 15, fontWeight: '700' },
+  hint: { fontSize: 13, lineHeight: 19 },
   input: { minHeight: 46, padding: 12, fontSize: 16, borderWidth: 1, borderRadius: 12 },
   comment: { minHeight: 100, textAlignVertical: 'top' },
   review: { minHeight: 240, textAlignVertical: 'top' },
+  photoPanel: { gap: 12, padding: 12, borderWidth: 1, borderRadius: 16 },
+  optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  option: { flexGrow: 1, flexBasis: 112, alignItems: 'flex-start', gap: 8, padding: 10, borderWidth: 1, borderRadius: 12 },
+  optionIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  optionLabel: { fontSize: 13, lineHeight: 18, fontWeight: '700' },
+  actions: { gap: 8 },
   photoOption: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   photoLabel: { flex: 1, fontSize: 15 },
   preview: { width: '100%', height: 220, borderRadius: 12 },

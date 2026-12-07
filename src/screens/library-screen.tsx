@@ -1,7 +1,7 @@
 import { router, useRoute } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useMemo } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBooksForUser, type UserBook } from '@/api';
@@ -9,10 +9,26 @@ import { useAuth } from '@/auth/provider';
 import { BookCover } from '@/components/book-cover';
 import { BookProgress } from '@/components/book-progress';
 import { LibraryError, LibraryFeedback } from '@/components/library-feedback';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import {
-  filterLibrary, libraryFilters, libraryHref, libraryRatingFilters, parseLibraryFilters, statusLabels, type LibraryRouteParams,
+  filterLibrary, libraryFilters, libraryHref, libraryRatingFilters, parseLibraryFilters, statusLabels,
+  type LibraryFilter, type LibraryRatingFilter, type LibraryRouteParams,
 } from '@/utils/library';
+
+const statusIcons = {
+  all: { ios: 'books.vertical', android: 'auto_stories', web: 'auto_stories' },
+  want_to_read: { ios: 'bookmark', android: 'bookmark_border', web: 'bookmark_border' },
+  reading: { ios: 'book', android: 'menu_book', web: 'menu_book' },
+  finished: { ios: 'checkmark.circle', android: 'check_circle', web: 'check_circle' },
+  abandoned: { ios: 'archivebox', android: 'inventory_2', web: 'inventory_2' },
+} as const;
+
+const starOutline = { ios: 'star', android: 'star_border', web: 'star_border' } as const;
+const ratingHighlight = {
+  light: { background: '#FFF5D7', border: '#BC800D', star: '#B57800', text: '#765000' },
+  dark: { background: '#3C301A', border: '#BA8D34', star: '#FFCA4D', text: '#FFE2A0' },
+} as const;
 
 function LibraryBookCard({ entry }: { entry: UserBook }) {
   const colors = useTheme();
@@ -39,45 +55,100 @@ function LibraryBookCard({ entry }: { entry: UserBook }) {
   );
 }
 
-function LibraryFilterRow<Value extends string | number>({ label, options, value, onChange }: {
-  label: string;
-  options: readonly { value: Value; label: string }[];
-  value: Value;
-  onChange: (value: Value) => void;
+function StatusFilters({ value, onChange }: {
+  value: LibraryFilter;
+  onChange: (value: LibraryFilter) => void;
 }) {
   const colors = useTheme();
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const offsets = useRef(new Map<Value, number>());
-
-  useEffect(() => {
-    const offset = offsets.current.get(value);
-    if (offset !== undefined) scroll.current?.scrollTo({ x: offset, animated: false });
-  }, [value]);
 
   return (
-    <ScrollView ref={scroll} horizontal accessibilityRole="radiogroup" accessibilityLabel={label} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} keyboardShouldPersistTaps="handled">
-      {options.map((option) => {
-        const selected = option.value === value;
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: selected }}
-            aria-checked={selected}
-            onPress={() => onChange(option.value)}
-            onLayout={({ nativeEvent: { layout } }) => {
-              offsets.current.set(option.value, layout.x);
-              if (selected) scroll.current?.scrollTo({ x: layout.x, animated: false });
-            }}
-            style={({ pressed }) => [styles.filter, {
-              backgroundColor: selected ? colors.button : colors.backgroundElement,
-              borderColor: selected ? colors.button : colors.border,
-            }, pressed && styles.pressed]}>
-            <Text style={[styles.filterLabel, { color: selected ? '#FFFFFF' : colors.textSecondary }]}>{option.label}</Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+    <View style={styles.filterGroup} accessibilityRole="radiogroup" accessibilityLabel="Estado de lectura">
+      <Text style={[styles.filterHeading, { color: colors.text }]}>Estado de lectura</Text>
+      <View style={styles.statusFilters}>
+        {libraryFilters.map((option) => {
+          const selected = option.value === value;
+          const color = selected ? colors.accent : colors.textSecondary;
+          return (
+            <Pressable
+              key={option.value}
+              accessibilityRole="radio"
+              accessibilityLabel={option.label}
+              accessibilityState={{ checked: selected }}
+              aria-checked={selected}
+              onPress={() => onChange(option.value)}
+              style={({ pressed }) => [styles.filterButton, styles.statusFilter, {
+                backgroundColor: selected ? colors.backgroundSelected : colors.backgroundElement,
+                borderColor: selected ? colors.accent : colors.border,
+              }, pressed && styles.pressed]}>
+              <SymbolView name={statusIcons[option.value]} size={16} tintColor={color} />
+              <Text style={[styles.filterLabel, { color }]}>{option.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function RatingFilters({ value, onChange }: {
+  value: LibraryRatingFilter;
+  onChange: (value: LibraryRatingFilter) => void;
+}) {
+  const colors = useTheme();
+  const highlight = ratingHighlight[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  const allSelected = value === 'all';
+
+  return (
+    <View style={styles.filterGroup} accessibilityRole="radiogroup" accessibilityLabel="Puntuación">
+      <View style={styles.ratingHeadingRow}>
+        <Text style={[styles.filterHeading, { color: colors.text }]}>Puntuación</Text>
+        <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ checked: allSelected }}
+          aria-checked={allSelected}
+          onPress={() => onChange('all')}
+          style={({ pressed }) => [styles.filterButton, styles.allRatings, {
+            backgroundColor: allSelected ? colors.backgroundSelected : colors.backgroundElement,
+            borderColor: allSelected ? colors.accent : colors.border,
+          }, pressed && styles.pressed]}>
+          <Text style={[styles.filterLabel, { color: allSelected ? colors.accent : colors.textSecondary }]}>Todas</Text>
+        </Pressable>
+      </View>
+      <View style={styles.ratingFilters}>
+        {libraryRatingFilters.filter((option) => option.value !== 'all').map((option) => {
+          const selected = option.value === value;
+          const unrated = option.value === 'unrated';
+          const selection = unrated
+            ? { background: colors.backgroundSelected, border: colors.accent, star: colors.accent }
+            : highlight;
+          return (
+            <Pressable
+              key={option.value}
+              accessibilityRole="radio"
+              accessibilityLabel={option.label}
+              accessibilityState={{ checked: selected }}
+              aria-checked={selected}
+              onPress={() => onChange(option.value)}
+              style={({ pressed }) => [styles.filterButton, styles.ratingFilter, {
+                backgroundColor: selected ? selection.background : colors.backgroundElement,
+                borderColor: selected ? selection.border : colors.border,
+              }, pressed && styles.pressed]}>
+              {selected ? (
+                <SymbolView
+                  name="star.fill"
+                  size={18}
+                  tintColor={selection.star}
+                  fallback={<Text aria-hidden style={[styles.filledStar, { color: selection.star }]}>★</Text>}
+                />
+              ) : (
+                <SymbolView name={starOutline} size={18} tintColor={unrated ? colors.accent : colors.textSecondary} />
+              )}
+              {!unrated && <Text style={[styles.filterLabel, { color: selected ? highlight.text : colors.textSecondary }]}>{option.value}</Text>}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -137,11 +208,8 @@ export default function LibraryScreen() {
                 </Pressable>
               )}
             </View>
-            <LibraryFilterRow label="Estado de lectura" options={libraryFilters} value={status} onChange={(estado) => router.setParams({ estado })} />
-            <View style={styles.ratingFilter}>
-              <Text style={[styles.filterHeading, { color: colors.text }]}>Puntuación</Text>
-              <LibraryFilterRow label="Puntuación" options={libraryRatingFilters} value={rating} onChange={(value) => router.setParams({ puntuacion: String(value) })} />
-            </View>
+            <StatusFilters value={status} onChange={(estado) => router.setParams({ estado })} />
+            <RatingFilters value={rating} onChange={(value) => router.setParams({ puntuacion: String(value) })} />
             <View style={styles.results}>
               <Text accessibilityLiveRegion="polite" style={[styles.resultCount, { color: colors.textSecondary }]}>
                 {books ? `${filteredBooks.length} ${filteredBooks.length === 1 ? 'libro' : 'libros'}` : 'Mis libros'}
@@ -178,11 +246,17 @@ const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, borderRadius: 14, borderWidth: 1 },
   searchInput: { flex: 1, minWidth: 0, minHeight: 50, fontSize: 15, paddingVertical: 12, paddingRight: 10 },
   clearSearch: { minWidth: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  filters: { gap: 8 },
-  ratingFilter: { gap: 8 },
-  filterHeading: { fontSize: 14, fontWeight: '700' },
-  filter: { minHeight: 44, justifyContent: 'center', borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 10 },
-  filterLabel: { fontSize: 13, fontWeight: '600' },
+  filterGroup: { gap: 6 },
+  filterHeading: { fontSize: 14, fontWeight: '700', flexShrink: 1 },
+  filterButton: { minHeight: 44, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
+  filterLabel: { flexShrink: 1, fontSize: 13, fontWeight: '700' },
+  statusFilters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  statusFilter: { gap: 5, borderRadius: 22, paddingHorizontal: 10, maxWidth: '100%' },
+  ratingHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  allRatings: { borderRadius: 22, paddingHorizontal: 12 },
+  ratingFilters: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  ratingFilter: { minWidth: 44, flexGrow: 1, gap: 2, paddingHorizontal: 5, borderRadius: 12 },
+  filledStar: { width: 18, fontSize: 18, lineHeight: 18, textAlign: 'center' },
   results: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44 },
   resultCount: { fontSize: 13, flexShrink: 1 },
   reset: { minHeight: 44, justifyContent: 'center' },

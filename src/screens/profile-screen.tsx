@@ -1,13 +1,12 @@
 import { useCameraPermissions } from 'expo-camera';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppState, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { getApiErrorMessage } from '@/api';
 import { useAuth } from '@/auth/provider';
 import { LibraryAction } from '@/components/add-book-button';
-import { NotesExportModal } from '@/components/notes-export-modal';
+import { ConfirmLogoutModal } from '@/components/confirm-logout-modal';
 import { SectionScreen } from '@/components/section-screen';
 import { mainSections } from '@/constants/main-sections';
 import { useTheme } from '@/hooks/use-theme';
@@ -139,30 +138,12 @@ function CameraPermission({ disabled }: { disabled: boolean }) {
 
 export default function ProfileScreen() {
   const colors = useTheme();
-  const { user, signOut } = useAuth();
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [showExport, setShowExport] = useState(false);
-  const submitting = useRef(false);
+  const { user } = useAuth();
+  const [showLogout, setShowLogout] = useState(false);
   const initials = user?.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
   const textColor = { color: colors.text };
   const secondaryColor = { color: colors.textSecondary };
   const surface = { backgroundColor: colors.backgroundElement, borderColor: colors.border };
-
-  async function closeSession() {
-    if (submitting.current) return;
-    submitting.current = true;
-    setIsSigningOut(true);
-    setError(null);
-    try {
-      await signOut();
-    } catch (failure) {
-      setError(getApiErrorMessage(failure));
-    } finally {
-      submitting.current = false;
-      setIsSigningOut(false);
-    }
-  }
 
   return (
     <SectionScreen {...mainSections.perfil}>
@@ -185,38 +166,28 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      <CameraPermission disabled={isSigningOut} />
+      <CameraPermission disabled={showLogout} />
 
       {user && (
         <View style={styles.export}>
           <LibraryAction
             label="Exportar apuntes"
             icon={{ ios: 'square.and.arrow.down', android: 'download', web: 'download' }}
-            onPress={() => setShowExport(true)}
-            disabled={isSigningOut}
+            onPress={() => router.push('/exportar-apuntes')}
             secondary
           />
-          {showExport && <NotesExportModal key={user.id} userId={user.id} onClose={() => setShowExport(false)} />}
         </View>
       )}
 
-      {error && <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>{error}</Text>}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Cerrar sesión"
-        accessibilityState={{ disabled: isSigningOut, busy: isSigningOut }}
-        disabled={isSigningOut}
-        onPress={() => void closeSession()}
-        style={({ pressed }) => [styles.signOut, { borderColor: colors.error }, (pressed || isSigningOut) && styles.pressed]}>
-        {isSigningOut ? (
-          <ActivityIndicator color={colors.error} />
-        ) : (
-          <SymbolView name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }} size={21} tintColor={colors.error} />
-        )}
-        <Text style={[styles.signOutText, { color: colors.error }]}>
-          {isSigningOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
-        </Text>
+        onPress={() => setShowLogout(true)}
+        style={({ pressed }) => [styles.signOut, { borderColor: colors.error }, pressed && styles.pressed]}>
+        <SymbolView name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }} size={21} tintColor={colors.error} aria-hidden />
+        <Text style={[styles.signOutText, { color: colors.error }]}>Cerrar sesión</Text>
       </Pressable>
+      {showLogout && <ConfirmLogoutModal onClose={() => setShowLogout(false)} />}
     </SectionScreen>
   );
 }
@@ -259,7 +230,6 @@ const styles = StyleSheet.create({
   permissionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   permissionLabel: { fontSize: 15, fontWeight: '700' },
   export: { marginTop: 16 },
-  error: { fontSize: 14, lineHeight: 20, marginTop: 20 },
   signOut: {
     marginTop: 28,
     borderWidth: 1,

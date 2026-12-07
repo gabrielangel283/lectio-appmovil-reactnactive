@@ -19,6 +19,7 @@ export default function AuthenticatedLayout() {
         <Stack.Screen name="biblioteca/[userBookId]" />
         <Stack.Screen name="biblioteca/[userBookId]/notas/agregar" />
         <Stack.Screen name="biblioteca/agregar" />
+        <Stack.Screen name="exportar-apuntes" />
       </Stack>
     </ReadingTimerProvider>
   );

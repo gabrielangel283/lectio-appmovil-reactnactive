@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import type { PermissionResponse } from 'expo';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Image } from 'expo-image';
 import { router, useNavigation } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +18,17 @@ import { IsbnBookResults } from '@/components/isbn-book-results';
 import { IsbnScanner } from '@/components/isbn-scanner';
 import { LibraryFeedback } from '@/components/library-feedback';
 import { ManualBookForm } from '@/components/manual-book-form';
+import { lectiioColors } from '@/constants/lectiio';
 import { useTheme } from '@/hooks/use-theme';
+
+const icons = {
+  back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
+  next: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  scan: { ios: 'barcode.viewfinder', android: 'barcode_scanner', web: 'barcode_scanner' },
+  manual: { ios: 'square.and.pencil', android: 'edit_note', web: 'edit_note' },
+  camera: { ios: 'camera', android: 'photo_camera', web: 'photo_camera' },
+  settings: { ios: 'gearshape', android: 'settings', web: 'settings' },
+} as const;
 
 type Step =
   | { name: 'choose' | 'permission' | 'camera' }
@@ -27,6 +38,39 @@ type Step =
 
 function scannerStep({ granted, canAskAgain }: PermissionResponse): Step {
   return granted ? { name: 'camera' } : { name: 'camera-denied', canAskAgain };
+}
+
+function BookEntryOption({ label, description, icon, primary = false, onPress }: {
+  label: string;
+  description: string;
+  icon: SymbolViewProps['name'];
+  primary?: boolean;
+  onPress: () => void;
+}) {
+  const colors = useTheme();
+  const iconColor = primary ? lectiioColors.deepBlue : colors.accent;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={description}
+      onPress={onPress}
+      style={({ pressed }) => [styles.option, {
+        backgroundColor: primary ? lectiioColors.deepBlue : pressed ? colors.backgroundSelected : colors.backgroundElement,
+        borderColor: primary ? lectiioColors.deepBlue : pressed ? colors.accent : colors.border,
+        opacity: primary && pressed ? 0.8 : 1,
+      }]}>
+      <View style={[styles.optionIcon, { backgroundColor: primary ? lectiioColors.ice : colors.backgroundSelected }]}>
+        <SymbolView name={icon} size={24} tintColor={iconColor} aria-hidden />
+      </View>
+      <View style={styles.optionCopy}>
+        <Text style={[styles.optionLabel, { color: primary ? lectiioColors.white : colors.text }]}>{label}</Text>
+        <Text style={[styles.optionDescription, { color: primary ? lectiioColors.ice : colors.textSecondary }]}>{description}</Text>
+      </View>
+      <SymbolView name={icons.next} size={18} tintColor={primary ? lectiioColors.ice : colors.accent} aria-hidden />
+    </Pressable>
+  );
 }
 
 export default function AddBookScreen() {
@@ -162,20 +206,48 @@ function AddBook({ userId }: { userId: number }) {
             disabled={saving}
             onPress={back}
             style={({ pressed }) => [styles.back, { opacity: pressed || saving ? 0.65 : 1 }]}>
-            <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={20} tintColor={colors.accent} />
+            <View style={[styles.backIcon, { backgroundColor: colors.backgroundSelected }]}>
+              <SymbolView name={icons.back} size={18} tintColor={colors.accent} aria-hidden />
+            </View>
             <Text style={[styles.backLabel, { color: colors.accent }]}>{returnsToLibrary ? 'Volver a Biblioteca' : 'Volver a las opciones'}</Text>
           </Pressable>
           <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>Agregar libro</Text>
+
           {step.name === 'choose' && (
-            <View style={styles.options}>
-              <AddBookButton label="Escanear código de barras" onPress={() => void startScanner()} />
-              <AddBookButton label="Ingresar datos manualmente" onPress={() => openManual()} secondary />
-            </View>
+            <>
+              <View style={styles.options}>
+                <BookEntryOption
+                  label="Escanear código de barras"
+                  description="Busca el libro con el ISBN de la contraportada."
+                  icon={icons.scan}
+                  primary
+                  onPress={() => void startScanner()}
+                />
+                <BookEntryOption
+                  label="Ingresar datos manualmente"
+                  description="Escribe el título, el autor y el número de páginas."
+                  icon={icons.manual}
+                  onPress={() => openManual()}
+                />
+              </View>
+              <View aria-hidden style={[styles.illustrationPanel, { backgroundColor: colors.backgroundSelected, borderColor: colors.border }]}>
+                <Image
+                  source={require('../../assets/images/add-book-illustration.webp')}
+                  contentFit="contain"
+                  accessible={false}
+                  accessibilityLabel=""
+                  style={styles.illustration}
+                />
+              </View>
+            </>
           )}
+
           {step.name === 'manual' && (
             <ManualBookForm isbn={step.isbn} saving={saving} error={saveError} onSave={(book) => save({ source: 'manual', book })} />
           )}
+
           {step.name === 'permission' && <LibraryFeedback title="Abriendo la cámara…" loading />}
+
           {step.name === 'camera-denied' && (
             <View style={styles.options}>
               <LibraryFeedback
@@ -186,6 +258,7 @@ function AddBook({ userId }: { userId: number }) {
               />
               <AddBookButton
                 label={needsSettings ? 'Abrir ajustes' : 'Permitir cámara'}
+                icon={needsSettings ? icons.settings : icons.camera}
                 onPress={() => void (needsSettings ? openCameraSettings() : startScanner())}
               />
               {step.settingsError && (
@@ -193,15 +266,21 @@ function AddBook({ userId }: { userId: number }) {
                   No se pudieron abrir los ajustes. Puedes activar la cámara desde los ajustes del teléfono.
                 </Text>
               )}
-              <AddBookButton label="Ingresar datos manualmente" onPress={() => openManual()} secondary />
+              <AddBookButton label="Ingresar datos manualmente" icon={icons.manual} onPress={() => openManual()} secondary />
             </View>
           )}
+
           {step.name === 'camera-unavailable' && (
-            <LibraryFeedback title="No se pudo abrir la cámara" description={step.reason} actionLabel="Ingresar datos manualmente" onAction={() => openManual()} />
+            <View style={styles.options}>
+              <LibraryFeedback title="No se pudo abrir la cámara" description={step.reason} />
+              <AddBookButton label="Ingresar datos manualmente" icon={icons.manual} onPress={() => openManual()} />
+            </View>
           )}
+
           {step.name === 'camera' && (
             <IsbnScanner onIsbn={(isbn) => goTo({ name: 'lookup', isbn })} onManual={() => openManual()} />
           )}
+
           {step.name === 'lookup' && (
             <IsbnBookResults
               isbn={step.isbn}
@@ -213,6 +292,7 @@ function AddBook({ userId }: { userId: number }) {
               onManual={() => openManual(step.isbn)}
             />
           )}
+
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -223,7 +303,15 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { width: '100%', maxWidth: 600, alignSelf: 'center', padding: 24, gap: 20 },
   back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 44, gap: 8, paddingRight: 12 },
+  backIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   backLabel: { fontSize: 15, fontWeight: '600' },
-  heading: { fontSize: 28, fontWeight: '800' },
+  heading: { fontSize: 32, fontWeight: '800' },
   options: { gap: 12 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 18, padding: 14, minHeight: 88 },
+  optionIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  optionCopy: { flex: 1, minWidth: 0, gap: 4 },
+  optionLabel: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+  optionDescription: { fontSize: 13, lineHeight: 18 },
+  illustrationPanel: { width: '100%', aspectRatio: 1.65, maxHeight: 250, borderWidth: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  illustration: { width: '86%', height: '82%' },
 });

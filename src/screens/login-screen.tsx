@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -26,8 +27,8 @@ import { loginResolver } from '@/resolvers/login';
 import type { LoginCredentials } from '@/schemas';
 
 const socialOptions = [
-  { method: 'google', label: 'Continuar con Google' },
-  { method: 'github', label: 'Continuar con GitHub' },
+  { method: 'google', label: 'Continuar con Google', logo: require('../../assets/images/login-google.png') },
+  { method: 'github', label: 'Continuar con GitHub', logo: require('../../assets/images/login-github.svg') },
 ] as const;
 
 type LoginAttempt =
@@ -184,15 +185,15 @@ export default function LoginScreen() {
                       disabled={isBusy}
                       onPress={() => setIsPasswordVisible((visible) => !visible)}
                       style={({ pressed }) => [styles.passwordToggle, pressed && lectiioStyles.pressed]}>
-                      <SymbolView
-                        accessible={false}
-                        pointerEvents="none"
-                        name={isPasswordVisible
-                          ? { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' }
-                          : { ios: 'eye', android: 'visibility', web: 'visibility' }}
-                        size={22}
-                        tintColor={colors.textSecondary}
-                      />
+                      <View pointerEvents="none" aria-hidden style={styles.passwordToggleIcon}>
+                        <SymbolView
+                          name={isPasswordVisible
+                            ? { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' }
+                            : { ios: 'eye', android: 'visibility', web: 'visibility' }}
+                          size={20}
+                          tintColor={colors.accent}
+                        />
+                      </View>
                     </Pressable>
                   </View>
                 )}
@@ -217,14 +218,22 @@ export default function LoginScreen() {
                 isBusy && lectiioStyles.pressed,
                 pressed && lectiioStyles.pressed,
               ]}>
-              {isSubmitting && <ActivityIndicator color={lectiioColors.white} />}
+              <View aria-hidden style={styles.submitIcon}>
+                {isSubmitting ? <ActivityIndicator color={lectiioColors.white} size="small" /> : (
+                  <SymbolView
+                    name={{ ios: 'rectangle.portrait.and.arrow.forward', android: 'login', web: 'login' }}
+                    size={21}
+                    tintColor={lectiioColors.white}
+                  />
+                )}
+              </View>
               <Text style={[lectiioStyles.buttonText, styles.submitText]}>
                 {isSubmitting ? 'Iniciando sesión…' : 'Iniciar sesión'}
               </Text>
             </Pressable>
             {showSocialOptions && (
               <View style={styles.socialOptions}>
-                {socialOptions.map(({ method, label }) => (
+                {socialOptions.map(({ method, label, logo }) => (
                   <Pressable
                     key={method}
                     accessibilityRole="button"
@@ -236,7 +245,19 @@ export default function LoginScreen() {
                       styles.socialButton,
                       (pressed || isBusy) && lectiioStyles.pressed,
                     ]}>
-                    {activeMethod === method && <ActivityIndicator color={colors.text} />}
+                    <View aria-hidden style={[styles.socialIcon, method === 'google' && styles.googleIcon]}>
+                      {activeMethod === method ? (
+                        <ActivityIndicator color={method === 'google' ? lectiioColors.deepBlue : colors.text} size="small" />
+                      ) : (
+                        <Image
+                          source={logo}
+                          accessible={false}
+                          contentFit="contain"
+                          tintColor={method === 'github' && scheme === 'dark' ? lectiioColors.white : undefined}
+                          style={styles.socialLogo}
+                        />
+                      )}
+                    </View>
                     <Text style={[lectiioStyles.buttonText, styles.socialButtonText]}>{label}</Text>
                   </Pressable>
                 ))}
@@ -249,7 +270,9 @@ export default function LoginScreen() {
   );
 }
 
-function createLoginStyles(colors: (typeof Colors)[keyof typeof Colors]) {
+function createLoginStyles(scheme: keyof typeof Colors) {
+  const colors = Colors[scheme];
+  const dark = scheme === 'dark';
   return StyleSheet.create({
     screen: {
       flex: 1,
@@ -342,24 +365,65 @@ function createLoginStyles(colors: (typeof Colors)[keyof typeof Colors]) {
       alignItems: 'center',
       justifyContent: 'center',
     },
+    passwordToggleIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: colors.backgroundSelected,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     submit: {
       marginTop: 3,
       backgroundColor: colors.button,
       backgroundImage: colors.buttonGradient,
+      borderWidth: 1,
+      borderColor: colors.button,
+    },
+    submitIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      backgroundColor: 'rgba(255, 255, 255, 0.18)',
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     socialOptions: {
       gap: 10,
+      paddingTop: 14,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
     },
     socialButton: {
-      minHeight: 50,
-      paddingVertical: 12,
-      backgroundColor: colors.field,
-      borderColor: colors.fieldBorder,
+      minHeight: 52,
+      paddingVertical: 9,
+      paddingHorizontal: Platform.OS === 'ios' ? 16 : 12,
+      gap: Platform.OS === 'ios' ? 12 : 10,
+      justifyContent: 'flex-start',
+      backgroundColor: dark ? '#131314' : lectiioColors.white,
+      borderColor: dark ? '#8E918F' : '#747775',
       borderWidth: 1,
+    },
+    socialIcon: {
+      width: 30,
+      height: 30,
+      borderRadius: 10,
+      backgroundColor: dark ? '#313136' : '#EFF1F3',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    googleIcon: {
+      backgroundColor: lectiioColors.white,
+    },
+    socialLogo: {
+      width: 18,
+      height: 18,
     },
     socialButtonText: {
       flexShrink: 1,
-      color: colors.text,
+      color: dark ? '#E3E3E3' : '#1F1F1F',
+      textAlign: 'left',
+      fontSize: 15,
     },
     invalidInput: {
       borderColor: colors.error,
@@ -377,6 +441,6 @@ function createLoginStyles(colors: (typeof Colors)[keyof typeof Colors]) {
 }
 
 const loginStyles = {
-  light: createLoginStyles(Colors.light),
-  dark: createLoginStyles(Colors.dark),
+  light: createLoginStyles('light'),
+  dark: createLoginStyles('dark'),
 };
