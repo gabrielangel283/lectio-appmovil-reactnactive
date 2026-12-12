@@ -287,7 +287,7 @@ function AddBook({ userId }: { userId: number }) {
               userId={userId}
               saving={saving}
               saveError={saveError}
-              onSave={(book) => void save({ source: 'google', book })}
+              onSave={(book) => void save({ source: 'catalog', book })}
               onScan={() => void startScanner()}
               onManual={() => openManual(step.isbn)}
             />

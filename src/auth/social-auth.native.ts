@@ -7,6 +7,10 @@ import { ApiError } from '@/api/errors';
 
 import { GITHUB_REDIRECT_URI, isGitHubRedirect } from './github-redirect';
 
+export function canUseGoogleSignIn(): boolean {
+  return !isRunningInExpoGo();
+}
+
 function requireNativeBuild() {
   if (isRunningInExpoGo()) {
     throw new ApiError('Usa una compilación de Lectiio para iniciar sesión con Google o GitHub.', 'CONFIGURATION_ERROR');

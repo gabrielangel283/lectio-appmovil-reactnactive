@@ -56,3 +56,21 @@ export async function logout(token: string): Promise<void> {
     headers: { Authorization: `Bearer ${token}` },
   });
 }
+
+export type PasswordStatus = { has_password: boolean; can_add_password: boolean };
+
+export async function getPasswordStatus(token: string, signal?: AbortSignal): Promise<PasswordStatus> {
+  const { data } = await apiClient.get<PasswordStatus>('/auth/password', {
+    headers: { Authorization: `Bearer ${token}` }, signal,
+  });
+  return data;
+}
+
+export async function addGooglePassword(
+  password: string, idToken: string, token: string, signal: AbortSignal,
+): Promise<PasswordStatus> {
+  const { data } = await apiClient.post<PasswordStatus>('/auth/password', { password, id_token: idToken }, {
+    headers: { Authorization: `Bearer ${token}` }, signal,
+  });
+  return data;
+}

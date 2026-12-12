@@ -3,6 +3,15 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal"
+    },
+    "preview": {
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://lectio-fastapi-app.onrender.com/api",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "397620964715-7c0osk944s3ajvitef44lfmknq3pcoqi.apps.googleusercontent.com"
+      }
     }
   }
 }

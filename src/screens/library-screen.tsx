@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/provider';
 import { BookCover } from '@/components/book-cover';
 import { BookProgress } from '@/components/book-progress';
 import { LibraryError, LibraryFeedback } from '@/components/library-feedback';
+import { SectionWordmark } from '@/components/section-wordmark';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -177,7 +178,9 @@ export default function LibraryScreen() {
         onRefresh={retry}
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text style={[styles.brand, { color: colors.accent }]}>Lectiio</Text>
+            <View style={styles.wordmarkRow}>
+              <SectionWordmark />
+            </View>
             <View style={styles.headingRow}>
               <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>Biblioteca</Text>
               <Pressable
@@ -236,9 +239,9 @@ export default function LibraryScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { flexGrow: 1, width: '100%', maxWidth: 600, alignSelf: 'center', padding: 24, gap: 12 },
+  content: { flexGrow: 1, width: '100%', maxWidth: 600, alignSelf: 'center', padding: 24, paddingTop: 18, gap: 12 },
   header: { gap: 14 },
-  brand: { fontSize: 17, fontWeight: '700' },
+  wordmarkRow: { minHeight: 44, justifyContent: 'center' },
   headingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   heading: { fontSize: 30, fontWeight: '800', flexShrink: 1 },
   addButton: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

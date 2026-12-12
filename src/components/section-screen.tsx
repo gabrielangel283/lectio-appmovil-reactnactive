@@ -5,7 +5,7 @@ import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmLogoutModal } from '@/components/confirm-logout-modal';
-import { lectiioStyles } from '@/constants/lectiio';
+import { SectionWordmark } from '@/components/section-wordmark';
 import { useTheme } from '@/hooks/use-theme';
 
 type SectionScreenProps = {
@@ -41,7 +41,7 @@ export function SectionScreen({ title, children }: SectionScreenProps) {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <View aria-hidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'} style={[styles.toolbar, { backgroundColor: colors.background }]}>
-        <Text style={[lectiioStyles.wordmark, styles.brand, { color: colors.accent }]}>Lectio</Text>
+        <SectionWordmark />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Más opciones"
@@ -102,11 +102,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 8,
     paddingBottom: 24,
-  },
-  brand: {
-    flexShrink: 1,
-    fontSize: 32,
-    letterSpacing: -0.8,
   },
   toolbar: { width: '100%', maxWidth: 600, alignSelf: 'center', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingTop: 18, paddingBottom: 8, zIndex: 2 },
   trigger: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 14 },

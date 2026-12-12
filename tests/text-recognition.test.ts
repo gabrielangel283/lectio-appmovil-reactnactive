@@ -15,13 +15,34 @@ beforeEach(() => {
   ocr.requireModule.mockReset().mockReturnValue({ recognizeText: ocr.recognizeText });
 });
 
-test.each(['android', 'ios'])('reconoce el texto original en %s y conserva tildes y saltos', async (platform) => {
+test.each(['android', 'ios'])('recompone los renglones del OCR en %s', async (platform) => {
   ocr.platform.OS = platform;
-  ocr.recognizeText.mockResolvedValue('  Una frase: corazón.\nOtra línea. \n');
+  ocr.recognizeText.mockResolvedValue('  El impe-\r\nrialismo ocupaba\r\nla región.\r\n \r\nPárrafo nuevo. \r\n');
   const { isTextRecognitionAvailable, recognizeQuote } = await import('../modules/lectio-text-recognition');
   expect(isTextRecognitionAvailable).toBe(true);
-  expect(await recognizeQuote('file:///pagina.jpg')).toBe('Una frase: corazón.\nOtra línea.');
+  expect(await recognizeQuote('file:///pagina.jpg')).toBe('El imperialismo ocupaba la región.\n\nPárrafo nuevo.');
   expect(ocr.recognizeText).toHaveBeenCalledWith('file:///pagina.jpg');
+});
+
+test('mantiene los diálogos, las notas al pie y el número de página en renglones propios', async () => {
+  ocr.recognizeText.mockResolvedValue('Miró hacia afuera.\n—¿Lo viste?\n—Sí, desde\nla ventana.\n* Nota al pie en\ndos líneas.\n197\nOtra página.');
+  const { recognizeQuote } = await import('../modules/lectio-text-recognition');
+  await expect(recognizeQuote('file:///pagina.jpg')).resolves.toBe(
+    'Miró hacia afuera.\n—¿Lo viste?\n—Sí, desde la ventana.\n* Nota al pie en dos líneas.\n197\nOtra página.',
+  );
+});
+
+test.each([
+  ['obra teórico-práctica\nde 1916', 'obra teórico-práctica de 1916'],
+  ['parte I-\nIntroducción', 'parte I- Introducción'],
+  ['la pala-\n\ncontinúa', 'la pala-\n\ncontinúa'],
+  ['experiencia —\ncomo decía', 'experiencia — como decía'],
+  ['hispano\u2010\namericano', 'hispanoamericano'],
+  ['pingüi\u00ad\nno', 'pingüino'],
+])('limpia %j y conserva los guiones que no son cortes de palabra', async (rawText, expected) => {
+  ocr.recognizeText.mockResolvedValue(rawText);
+  const { recognizeQuote } = await import('../modules/lectio-text-recognition');
+  await expect(recognizeQuote('file:///pagina.jpg')).resolves.toBe(expected);
 });
 
 test('rechaza una foto sin texto y permite reintentar', async () => {

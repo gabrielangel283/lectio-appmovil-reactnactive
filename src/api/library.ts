@@ -4,7 +4,7 @@ import type { UserBook } from './user';
 
 export type NewLibraryBook =
   | { source: 'manual'; book: BookInput }
-  | { source: 'google'; book: ExternalBook };
+  | { source: 'catalog'; book: ExternalBook };
 
 export async function addLibraryBook(input: NewLibraryBook, token: string): Promise<UserBook> {
   const config = { headers: { Authorization: `Bearer ${token}` } };

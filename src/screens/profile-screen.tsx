@@ -7,6 +7,7 @@ import { AppState, Linking, PermissionsAndroid, Platform, Pressable, StyleSheet,
 import { useAuth } from '@/auth/provider';
 import { LibraryAction } from '@/components/add-book-button';
 import { ConfirmLogoutModal } from '@/components/confirm-logout-modal';
+import { ProfilePassword } from '@/components/profile-password';
 import { SectionScreen } from '@/components/section-screen';
 import { mainSections } from '@/constants/main-sections';
 import { useTheme } from '@/hooks/use-theme';
@@ -166,6 +167,7 @@ export default function ProfileScreen() {
         </View>
       </View>
 
+      {user && <ProfilePassword key={user.id} user={user} disabled={showLogout} />}
       <CameraPermission disabled={showLogout} />
 
       {user && (

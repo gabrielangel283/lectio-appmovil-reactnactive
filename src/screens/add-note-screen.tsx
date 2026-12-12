@@ -3,9 +3,9 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError, getApiErrorMessage, queryClient, useBooksForUser } from '@/api';
@@ -63,6 +63,21 @@ function returnToBook(userBookId: number | null) {
   }
 }
 
+function NoteScrollView({ children }: { children: ReactNode }) {
+  return (
+    <KeyboardAvoidingView style={styles.screen} enabled={Platform.OS === 'android'} behavior="padding">
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
 export default function AddNoteScreen() {
   const colors = useTheme();
   const { user } = useAuth();
@@ -73,25 +88,23 @@ export default function AddNoteScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>Agregar nota</Text>
-          {entry && user ? (
-            <NoteForm key={`${user.id}:${entry.id}`} userId={user.id} userBookId={entry.id} totalPages={entry.book.total_pages} title={entry.book.title} />
-          ) : (
-            <>
-              {id === null || data ? (
-                <LibraryFeedback title="Libro no encontrado en tu biblioteca" />
-              ) : error ? (
-                <LibraryError error={error} onRetry={() => void refetch()} retrying={isFetching} />
-              ) : (
-                <LibraryFeedback title="Cargando el libro…" loading />
-              )}
-              <LibraryAction label="Volver" icon={icons.back} onPress={() => returnToBook(id)} secondary />
-            </>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <NoteScrollView>
+        <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>Agregar nota</Text>
+        {entry && user ? (
+          <NoteForm key={`${user.id}:${entry.id}`} userId={user.id} userBookId={entry.id} totalPages={entry.book.total_pages} title={entry.book.title} />
+        ) : (
+          <>
+            {id === null || data ? (
+              <LibraryFeedback title="Libro no encontrado en tu biblioteca" />
+            ) : error ? (
+              <LibraryError error={error} onRetry={() => void refetch()} retrying={isFetching} />
+            ) : (
+              <LibraryFeedback title="Cargando el libro…" loading />
+            )}
+            <LibraryAction label="Volver" icon={icons.back} onPress={() => returnToBook(id)} secondary />
+          </>
+        )}
+      </NoteScrollView>
     </SafeAreaView>
   );
 }
@@ -205,6 +218,7 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
   }
 
   async function extractQuote(uri: string) {
+    Keyboard.dismiss();
     setMediaAction('ocr');
     try {
       const text = await recognizeQuote(uri);
@@ -214,6 +228,11 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
         message: failure instanceof Error ? failure.message : 'No se pudo extraer el texto. Intenta otra vez.',
       });
     }
+  }
+
+  function closeReview() {
+    Keyboard.dismiss();
+    setQuoteDraft(null);
   }
 
   async function retryExtraction() {
@@ -400,28 +419,26 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
         <LibraryAction label={isSubmitting ? 'Guardando…' : 'Guardar nota'} icon={icons.confirm} onPress={() => void submit()} disabled={busy} />
         <LibraryAction label="Volver al libro" icon={icons.back} onPress={() => returnToBook(userBookId)} disabled={busy} secondary />
       </View>
-      <Modal visible={quoteDraft !== null} animationType="slide" onRequestClose={() => setQuoteDraft(null)}>
+      <Modal visible={quoteDraft !== null} animationType="slide" onRequestClose={closeReview}>
         <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-          <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-              <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>Revisar cita</Text>
-              <Text style={{ color: colors.textSecondary }}>Corrige el texto y borra lo que no quieras conservar. Al usarlo se reemplazará el campo Cita.</Text>
-              <TextInput
-                accessibilityLabel="Texto reconocido"
-                multiline
-                value={quoteDraft ?? ''}
-                onChangeText={setQuoteDraft}
-                style={[styles.input, styles.review, inputColors]}
-              />
-              <LibraryAction label="Usar cita" icon={icons.confirm} disabled={!quoteDraft?.trim()} onPress={() => {
-                if (!quoteDraft?.trim()) return;
-                setValue('quote', quoteDraft.trim(), { shouldDirty: true });
-                setQuoteDraft(null);
-                clearContentError();
-              }} />
-              <LibraryAction label="Cancelar revisión" icon={icons.cancel} onPress={() => setQuoteDraft(null)} secondary />
-            </ScrollView>
-          </KeyboardAvoidingView>
+          <NoteScrollView>
+            <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>Revisar cita</Text>
+            <Text style={{ color: colors.textSecondary }}>Corrige el texto y borra lo que no quieras conservar. Al usarlo se reemplazará el campo Cita.</Text>
+            <TextInput
+              accessibilityLabel="Texto reconocido"
+              multiline
+              value={quoteDraft ?? ''}
+              onChangeText={setQuoteDraft}
+              style={[styles.input, styles.review, inputColors]}
+            />
+            <LibraryAction label="Usar cita" icon={icons.confirm} disabled={!quoteDraft?.trim()} onPress={() => {
+              if (!quoteDraft?.trim()) return;
+              setValue('quote', quoteDraft, { shouldDirty: true });
+              closeReview();
+              clearContentError();
+            }} />
+            <LibraryAction label="Cancelar revisión" icon={icons.cancel} onPress={closeReview} secondary />
+          </NoteScrollView>
         </SafeAreaView>
       </Modal>
     </View>
@@ -438,8 +455,8 @@ const styles = StyleSheet.create({
   label: { fontSize: 15, fontWeight: '700' },
   hint: { fontSize: 13, lineHeight: 19 },
   input: { minHeight: 46, padding: 12, fontSize: 16, borderWidth: 1, borderRadius: 12 },
-  comment: { minHeight: 100, textAlignVertical: 'top' },
-  review: { minHeight: 240, textAlignVertical: 'top' },
+  comment: { height: 104, textAlignVertical: 'top' },
+  review: { height: 176, textAlignVertical: 'top' },
   photoPanel: { gap: 12, padding: 12, borderWidth: 1, borderRadius: 16 },
   optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   option: { flexGrow: 1, flexBasis: 112, alignItems: 'flex-start', gap: 8, padding: 10, borderWidth: 1, borderRadius: 12 },

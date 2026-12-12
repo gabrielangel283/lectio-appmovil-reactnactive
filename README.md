@@ -162,6 +162,10 @@ las pantallas sin consultas pueden abrirse normalmente.
 3. En la OAuth App de GitHub, registra `lectio://auth/github` como **Authorization callback URL**. Usa el mismo ID en `EXPO_PUBLIC_GITHUB_CLIENT_ID` en la app y en `GITHUB_CLIENT_ID` en FastAPI. Define `GITHUB_CLIENT_SECRET` en FastAPI. Lectiio solicita `user:email` para obtener el correo primario verificado.
 4. Genera una compilación de desarrollo con `npx expo run:android`. Si usas EAS, ejecuta `npx eas-cli@latest build --profile development --platform android`, configura los mismos IDs públicos en el entorno de compilación y registra en Google Cloud el SHA-1 de la firma de EAS si es distinto al local. Expo Go no admite estos flujos. Expo Web usa el acceso por correo y contraseña.
 
+### Agregar contraseña a una cuenta de Google
+
+En **Perfil → Seguridad → Agregar contraseña**, ingresa y confirma una contraseña de al menos 8 caracteres (máximo 72 bytes UTF-8). Confirma con la misma cuenta de Google vinculada al perfil. Después podrás ingresar con el correo del perfil y la contraseña, además de seguir usando Google. Esta verificación requiere la aplicación nativa de Lectio; la acción está deshabilitada en Expo Go y web. El backend debe incluir `GET /api/auth/password` y `POST /api/auth/password`; no requiere migración. Una contraseña ya configurada no se reemplaza mediante esta función.
+
 ### Agregar libros desde un teléfono
 
 En Biblioteca, toca **+** para llenar el formulario o escanear el ISBN de la contraportada. Para el escaneo, configura `GOOGLE_BOOKS_API_KEY` en el `.env` de FastAPI y reinicia el backend. Inicia Expo con `npx expo start --go` y abre la app en Expo Go en la misma red que FastAPI, o usa la compilación de desarrollo descrita a continuación para disponer también de OCR. Revisa la edición encontrada y toca **Confirmar y guardar**. El libro se agrega como **Por leer**.

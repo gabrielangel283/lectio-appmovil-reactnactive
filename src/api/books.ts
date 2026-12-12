@@ -17,8 +17,13 @@ export interface ExternalBook extends BookInput {
   external_id: string | null;
 }
 
-export async function findBooksByIsbn(isbn: string, signal?: AbortSignal): Promise<ExternalBook[]> {
-  const { data } = await apiClient.get<ExternalBook[]>(`/books/isbn/${encodeURIComponent(isbn)}`, { signal });
+export type IsbnLookupBook = Omit<ExternalBook, 'total_pages'> & { total_pages: number | null };
+
+export async function findBooksByIsbn(isbn: string, signal?: AbortSignal): Promise<IsbnLookupBook[]> {
+  const { data } = await apiClient.get<IsbnLookupBook[]>(`/books/isbn/${encodeURIComponent(isbn)}`, {
+    params: { include_incomplete: true },
+    signal,
+  });
   return data;
 }
 

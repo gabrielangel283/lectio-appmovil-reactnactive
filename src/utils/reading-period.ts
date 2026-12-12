@@ -11,6 +11,15 @@ const isoDay = (index: number) => new Date(index * dayMs).toISOString().slice(0,
 
 export const formatShortReadingDate = (date: string) => shortDate.format(dayIndex(date) * dayMs);
 
+export function formatReadingRange(start: string, end: string) {
+  const endYear = end.slice(0, 4);
+  const lastDay = `${formatShortReadingDate(end)} ${endYear}`;
+  if (start === end) return lastDay;
+  const startYear = start.slice(0, 4);
+  const firstDay = formatShortReadingDate(start);
+  return `${firstDay}${startYear === endYear ? '' : ` ${startYear}`} – ${lastDay}`;
+}
+
 export function pickerDate(iso: string): Date {
   const [year, month, day] = iso.split('-').map(Number);
   const result = new Date();
