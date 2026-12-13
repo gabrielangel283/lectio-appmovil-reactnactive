@@ -9,15 +9,16 @@ import { useAuth } from '@/auth/provider';
 import { LibraryAction } from '@/components/add-book-button';
 import { LibraryFeedback } from '@/components/library-feedback';
 import { ReadingGoalCalendar } from '@/components/reading-goal-calendar';
-import { ReadingBooksChart, readingPages, ReadingWindowChart } from '@/components/reading-statistics-charts';
+import { ReadingBooksChart, ReadingWindowChart } from '@/components/reading-statistics-charts';
 import { SectionScreen } from '@/components/section-screen';
 import { StatisticsDateField } from '@/components/statistics-date-field';
+import { WeeklyGoalHistory } from '@/components/weekly-goal-history';
 import { lectiioColors, lectiioStyles } from '@/constants/lectiio';
 import { mainSections } from '@/constants/main-sections';
 import { statisticsIcons as icons } from '@/constants/statistics-icons';
 import { useTheme } from '@/hooks/use-theme';
 import { formatReadingDate, libraryHref } from '@/utils/library';
-import { calendarDate, formatReadingRange, summarizeReadingDays, validateReadingDates } from '@/utils/reading-period';
+import { calendarDate, formatReadingRange, readingPages, summarizeReadingDays, validateReadingDates } from '@/utils/reading-period';
 import { formatReadingDuration } from '@/utils/reading-timer';
 
 const presets = [7, 30, 90] as const;
@@ -188,6 +189,7 @@ function UserStatistics({ userId }: { userId: number | undefined }) {
           <View key={`${data.start_date}/${data.end_date}`} style={styles.screen}>
             <PeriodSummary data={data} />
             <ReadingGoalCalendar period={data} />
+            {data.weekly_goal_targets && <WeeklyGoalHistory period={data} />}
             {data.daily.length > 0 ? (
               <>
                 <ReadingWindowChart period={data} />

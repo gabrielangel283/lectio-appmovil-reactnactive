@@ -33,8 +33,8 @@ test('la app solicita fichas incompletas y guarda la edición con las páginas c
   expect(result).toEqual(book);
 
   const totalPages = bookPageCountSchema.parse(' 162 ');
-  await addLibraryBook({ source: 'catalog', book: { ...result, total_pages: totalPages } }, 'test-token');
-  expect(http.post).toHaveBeenCalledWith('/library/', { book: { ...book, total_pages: 162 } }, {
+  await addLibraryBook({ source: 'catalog', book: { ...result, total_pages: totalPages }, pagesEnteredManually: true }, 'test-token');
+  expect(http.post).toHaveBeenCalledWith('/library/', { book: { ...book, total_pages: 162 }, pages_entered_manually: true }, {
     headers: { Authorization: 'Bearer test-token' },
   });
 });

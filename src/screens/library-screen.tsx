@@ -1,7 +1,7 @@
 import { router, useRoute } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBooksForUser, type UserBook } from '@/api';
@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/provider';
 import { BookCover } from '@/components/book-cover';
 import { BookProgress } from '@/components/book-progress';
 import { LibraryError, LibraryFeedback } from '@/components/library-feedback';
+import { RemoveLibraryBookModal } from '@/components/remove-library-book-modal';
 import { SectionWordmark } from '@/components/section-wordmark';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -31,28 +32,38 @@ const ratingHighlight = {
   dark: { background: '#3C301A', border: '#BA8D34', star: '#FFCA4D', text: '#FFE2A0' },
 } as const;
 
-function LibraryBookCard({ entry }: { entry: UserBook }) {
+function LibraryBookCard({ entry, onRemove }: { entry: UserBook; onRemove: () => void }) {
   const colors = useTheme();
   const ratingLabel = entry.rating === null ? '' : `, puntuación ${entry.rating} de 5`;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${entry.book.title}, ${entry.book.authors}, ${statusLabels[entry.status]}${ratingLabel}`}
-      accessibilityHint="Abre el detalle del libro"
-      onPress={() => router.push({ pathname: '/biblioteca/[userBookId]', params: { userBookId: entry.id } })}
-      style={({ pressed }) => [styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.border }, pressed && styles.pressed]}>
-      <BookCover url={entry.book.cover_url} />
-      <View style={styles.bookCopy}>
-        <Text style={[styles.bookTitle, { color: colors.text }]} numberOfLines={2}>{entry.book.title}</Text>
-        <Text style={[styles.author, { color: colors.textSecondary }]} numberOfLines={2}>{entry.book.authors}</Text>
-        <View style={styles.bookDetails}>
-          <Text style={[styles.status, { color: colors.accent }]}>{statusLabels[entry.status]}</Text>
-          {entry.rating !== null && <Text style={[styles.rating, { color: colors.textSecondary }]}>★ {entry.rating}/5</Text>}
+    <View style={[styles.card, { backgroundColor: colors.backgroundElement, borderColor: colors.border }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${entry.book.title}, ${entry.book.authors}, ${statusLabels[entry.status]}${ratingLabel}`}
+        accessibilityHint="Abre el detalle del libro"
+        onPress={() => router.push({ pathname: '/biblioteca/[userBookId]', params: { userBookId: entry.id } })}
+        style={({ pressed }) => [styles.bookLink, pressed && styles.pressed]}>
+        <BookCover url={entry.book.cover_url} />
+        <View style={styles.bookCopy}>
+          <Text style={[styles.bookTitle, { color: colors.text }]} numberOfLines={2}>{entry.book.title}</Text>
+          <Text style={[styles.author, { color: colors.textSecondary }]} numberOfLines={2}>{entry.book.authors}</Text>
+          <View style={styles.bookDetails}>
+            <Text style={[styles.status, { color: colors.accent }]}>{statusLabels[entry.status]}</Text>
+            {entry.rating !== null && <Text style={[styles.rating, { color: colors.textSecondary }]}>★ {entry.rating}/5</Text>}
+          </View>
+          <BookProgress entry={entry} />
         </View>
-        <BookProgress entry={entry} />
-      </View>
-      <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={18} tintColor={colors.textSecondary} />
-    </Pressable>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Quitar ${entry.book.title} de la biblioteca`}
+        accessibilityHint="Abre una confirmación" onPress={onRemove} style={styles.removeTarget}>
+        {({ pressed }) => (
+          <View style={[styles.removeIcon, { backgroundColor: colors.field, borderColor: colors.border }]}>
+            <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }}
+              size={15} tintColor={pressed ? colors.error : colors.textSecondary} aria-hidden />
+          </View>
+        )}
+      </Pressable>
+    </View>
   );
 }
 
@@ -155,22 +166,32 @@ function RatingFilters({ value, onChange }: {
 
 export default function LibraryScreen() {
   const { user } = useAuth();
+  return <UserLibrary key={user?.id} userId={user?.id} />;
+}
+
+function UserLibrary({ userId }: { userId: number | undefined }) {
+  const [removal, setRemoval] = useState<UserBook | null>(null);
   // El texto de búsqueda puede contener secuencias literales como %20.
   const { params } = useRoute<{ key: string; name: string; params?: LibraryRouteParams }>();
   const { status, rating, query } = parseLibraryFilters(params ?? {});
   const colors = useTheme();
-  const { data: books, error, isPending, isRefetching, refetch } = useBooksForUser(user?.id);
+  const { data: books, error, isPending, isRefetching, refetch } = useBooksForUser(userId);
   const filteredBooks = useMemo(() => filterLibrary(books ?? [], query, status, rating), [books, query, status, rating]);
   const hasFilters = query.length > 0 || status !== 'all' || rating !== 'all';
   const resetFilters = () => router.setParams(libraryHref().params);
   const retry = () => { void refetch(); };
+
+  function confirmRemoval(entry: UserBook) {
+    Keyboard.dismiss();
+    setRemoval(entry);
+  }
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <FlatList
         data={filteredBooks}
         keyExtractor={(entry) => String(entry.id)}
-        renderItem={({ item }) => <LibraryBookCard entry={item} />}
+        renderItem={({ item }) => <LibraryBookCard entry={item} onRemove={() => confirmRemoval(item)} />}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -233,6 +254,9 @@ export default function LibraryScreen() {
                 : <LibraryFeedback title="No encontramos coincidencias" description="Prueba con otro término de búsqueda, estado o puntuación." actionLabel="Limpiar búsqueda y filtros" onAction={resetFilters} />
         }
       />
+      {userId !== undefined && removal && (
+        <RemoveLibraryBookModal entry={removal} userId={userId} onClose={() => setRemoval(null)} />
+      )}
     </SafeAreaView>
   );
 }
@@ -264,7 +288,10 @@ const styles = StyleSheet.create({
   resultCount: { fontSize: 13, flexShrink: 1 },
   reset: { minHeight: 44, justifyContent: 'center' },
   resetLabel: { fontSize: 13, fontWeight: '600' },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, borderWidth: 1 },
+  card: { flexDirection: 'row', borderRadius: 18, borderWidth: 1 },
+  bookLink: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, paddingRight: 0 },
+  removeTarget: { width: 48, height: 48, marginTop: 3, alignItems: 'center', justifyContent: 'center' },
+  removeIcon: { width: 30, height: 30, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   bookCopy: { flex: 1, minWidth: 0, gap: 5 },
   bookTitle: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
   author: { fontSize: 13, lineHeight: 18 },

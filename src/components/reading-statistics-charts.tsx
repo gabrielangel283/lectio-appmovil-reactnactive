@@ -8,19 +8,14 @@ import type { ReadingPeriod } from '@/api/reading-period';
 import { statisticsIcons as icons } from '@/constants/statistics-icons';
 import { useTheme } from '@/hooks/use-theme';
 import { formatReadingDate } from '@/utils/library';
-import { formatReadingRange, formatShortReadingDate, readingDayWindow, readingWeekWindow } from '@/utils/reading-period';
+import { formatReadingRange, formatShortReadingDate, readingDayWindow, readingPages, readingWeekWindow } from '@/utils/reading-period';
 import { formatReadingDuration } from '@/utils/reading-timer';
 
-const numbers = new Intl.NumberFormat('es-PE');
 const compact = new Intl.NumberFormat('es-PE', { notation: 'compact', maximumFractionDigits: 1 });
 const axisWidth = 53;
 const axisEndInset = 8;
 const top = 12;
 const baseline = 150;
-
-export function readingPages(pages: number): string {
-  return pages === 1 ? '1 página' : `${numbers.format(pages)} páginas`;
-}
 
 function durationLabel(seconds: number | null): string {
   return seconds === null ? 'Sin tiempo registrado' : formatReadingDuration(seconds);
@@ -209,20 +204,27 @@ export function ReadingBooksChart({ books }: { books: ReadingPeriod['top_books']
         <>
           {books.map((book) => {
             const amount = readingPages(book.pages_read);
+            const inLibrary = book.in_library !== false;
+            const content = (
+              <>
+                <View style={styles.bookLabels}>
+                  <Text style={[styles.dataLabel, styles.bookTitle, { color: colors.text }]}>{book.book_title}</Text>
+                  <View style={styles.bookAmount}>
+                    <Text style={[styles.dataAmount, { color: colors.textSecondary }]}>{amount}</Text>
+                    {inLibrary && <SymbolView name={icons.forward} size={13} tintColor={colors.accent} aria-hidden />}
+                  </View>
+                </View>
+                <View aria-hidden style={[styles.bookTrack, { backgroundColor: colors.backgroundSelected }]}>
+                  <View style={[styles.bookBar, { width: `${book.pages_read / maximum * 100}%`, backgroundColor: colors.accent }]} />
+                </View>
+              </>
+            );
+            if (!inLibrary) return <View key={book.user_book_id} style={styles.book}>{content}</View>;
             return (
               <Link key={book.user_book_id} href={{ pathname: '/biblioteca/[userBookId]', params: { userBookId: book.user_book_id, seccion: 'historial' } }}
                 style={styles.book} asChild>
                 <Pressable accessibilityRole="link" accessibilityLabel={`${book.book_title}, ${amount}`} accessibilityHint="Abre el historial del libro">
-                  <View style={styles.bookLabels}>
-                    <Text style={[styles.dataLabel, styles.bookTitle, { color: colors.text }]}>{book.book_title}</Text>
-                    <View style={styles.bookAmount}>
-                      <Text style={[styles.dataAmount, { color: colors.textSecondary }]}>{amount}</Text>
-                      <SymbolView name={icons.forward} size={13} tintColor={colors.accent} aria-hidden />
-                    </View>
-                  </View>
-                  <View aria-hidden style={[styles.bookTrack, { backgroundColor: colors.backgroundSelected }]}>
-                    <View style={[styles.bookBar, { width: `${book.pages_read / maximum * 100}%`, backgroundColor: colors.accent }]} />
-                  </View>
+                  {content}
                 </Pressable>
               </Link>
             );

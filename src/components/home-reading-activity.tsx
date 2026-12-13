@@ -69,16 +69,23 @@ export function HomeReadingActivity({ activity, reading, emptyLibrary }: {
                 const date = formatReadingDate(session.session_date.slice(0, 10));
                 const pages = session.pages_read === 1 ? '1 página' : `${numberFormat.format(session.pages_read)} páginas`;
                 const duration = session.duration_seconds === null ? 'Sin tiempo registrado' : formatReadingDuration(session.duration_seconds);
+                const content = (
+                  <View style={styles.sessionCopy}>
+                    <Text style={[styles.bookTitle, textColor]} numberOfLines={2}>{session.book_title}</Text>
+                    <Text style={[styles.sessionDetails, secondaryColor]}>{date}</Text>
+                    <Text style={[styles.sessionDetails, secondaryColor]}>{pages} · {duration}</Text>
+                  </View>
+                );
+                const rowStyle = [styles.session, { borderColor: colors.border }];
+                if (session.in_library === false) {
+                  return <View key={session.id} style={rowStyle}>{content}</View>;
+                }
                 return (
                   <Link key={session.id} href={{ pathname: '/biblioteca/[userBookId]', params: { userBookId: session.user_book_id, seccion: 'historial' } }}
-                    style={[styles.session, { borderColor: colors.border }]} asChild>
+                    style={rowStyle} asChild>
                     <Pressable accessibilityRole="link" accessibilityLabel={`${session.book_title}, ${date}, ${pages}, ${duration}`}
                       accessibilityHint="Abre el historial del libro">
-                      <View style={styles.sessionCopy}>
-                        <Text style={[styles.bookTitle, textColor]} numberOfLines={2}>{session.book_title}</Text>
-                        <Text style={[styles.sessionDetails, secondaryColor]}>{date}</Text>
-                        <Text style={[styles.sessionDetails, secondaryColor]}>{pages} · {duration}</Text>
-                      </View>
+                      {content}
                       <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={18} tintColor={colors.textSecondary} aria-hidden />
                     </Pressable>
                   </Link>

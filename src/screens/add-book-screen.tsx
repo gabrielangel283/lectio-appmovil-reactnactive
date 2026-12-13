@@ -10,6 +10,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getApiErrorMessage, queryClient, type UserBook } from '@/api';
 import { addLibraryBook, type NewLibraryBook } from '@/api/library';
+import { readingActivityKey } from '@/api/reading-activity';
+import { readingPeriodsKey } from '@/api/reading-period';
 import { userBooksKey } from '@/api/user';
 import { useAuth } from '@/auth/provider';
 import { getAccessToken } from '@/auth/token-store';
@@ -124,6 +126,8 @@ function AddBook({ userId }: { userId: number }) {
         books && [entry, ...books.filter((book) => book.id !== entry.id)],
       );
       void queryClient.invalidateQueries({ queryKey: key });
+      void queryClient.invalidateQueries({ queryKey: readingActivityKey(userId) });
+      void queryClient.invalidateQueries({ queryKey: readingPeriodsKey(userId) });
       if (navigation.isFocused()) {
         router.replace({ pathname: '/biblioteca/[userBookId]', params: { userBookId: entry.id } });
       }
@@ -271,7 +275,7 @@ function AddBook({ userId }: { userId: number }) {
               scannedIsbn={step.isbn}
               saving={saving}
               saveError={saveError}
-              onSave={(book) => void save({ source: 'catalog', book })}
+              onSave={(book, pagesEnteredManually) => void save({ source: 'catalog', book, pagesEnteredManually })}
               onManual={() => openManual(step.isbn)}
             />
           )}
@@ -323,7 +327,7 @@ function AddBook({ userId }: { userId: number }) {
               userId={userId}
               saving={saving}
               saveError={saveError}
-              onSave={(book) => void save({ source: 'catalog', book })}
+              onSave={(book, pagesEnteredManually) => void save({ source: 'catalog', book, pagesEnteredManually })}
               onScan={() => void startScanner()}
               onSearch={() => openSearch(step.isbn)}
               onManual={() => openManual(step.isbn)}

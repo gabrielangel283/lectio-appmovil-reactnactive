@@ -33,11 +33,19 @@ export function restoreReadingDraft(raw: string | null): ReadingDraft | null {
   }
 }
 
-export function parsePage(value: string, min: number, max: number): number | null {
+function parsePage(value: string, min: number, max: number): number | null {
   const input = value.trim();
   if (!/^\d+$/.test(input)) return null;
   const page = Number(input);
   return page >= min && page <= max ? page : null;
+}
+
+export function parseReadingStartPage(value: string, totalPages: number) {
+  return parsePage(value, 0, totalPages - 1);
+}
+
+export function parseReadingEndPage(value: string, startPage: number, totalPages: number) {
+  return parsePage(value, startPage + 1, totalPages);
 }
 
 export function elapsedReadingMs(draft: ReadingDraft, now: number): number {
@@ -67,6 +75,23 @@ export function formatReadingClock(seconds: number): string {
   const minutes = Math.floor(seconds / 60) % 60;
   const parts = hours ? [hours, minutes, seconds % 60] : [minutes, seconds % 60];
   return parts.map((part) => String(part).padStart(2, '0')).join(':');
+}
+
+export function readingNotificationSnapshot(draft: ReadingDraft | null, now: number) {
+  if (!draft || draft.finished) return null;
+  const countdown = draft.mode === 'pomodoro';
+  const elapsed = elapsedReadingMs(draft, now);
+  const remaining = POMODORO_MS - elapsed;
+  if (countdown && remaining <= 0) return null;
+
+  const paused = draft.runningSince === null;
+  const seconds = countdown ? Math.ceil(remaining / 1000) : Math.floor(elapsed / 1000);
+  return {
+    draftId: draft.id,
+    countdown,
+    whenMs: paused ? 0 : countdown ? now + remaining : now - elapsed,
+    pausedClock: paused ? formatReadingClock(seconds) : null,
+  };
 }
 
 export function formatReadingDuration(seconds: number): string {

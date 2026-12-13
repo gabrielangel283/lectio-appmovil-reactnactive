@@ -14,6 +14,7 @@ export interface LibraryBook extends ExternalBook {
 export interface UserBook {
   id: number;
   book: LibraryBook;
+  can_edit_total_pages?: boolean;
   status: UserBookStatus;
   current_page: number;
   progress_percent: number;

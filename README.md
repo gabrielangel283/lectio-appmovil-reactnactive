@@ -211,6 +211,12 @@ Para verificar la función en cada plataforma: capturar una página en español 
 
 Abre un libro de Biblioteca y toca **Agregar nota** para escribir un comentario, adjuntar una foto o guardar ambos. Puedes elegir la imagen de la galería o tomarla con la cámara. El detalle muestra las notas guardadas. Toca **Marcar como leído** para completar el progreso y habilitar la calificación de 1 a 5 estrellas. Esta función requiere que FastAPI tenga aplicada la migración `sql/04_note_images.sql` si la base se creó antes de las notas con fotos.
 
+### Probar el temporizador en Android
+
+Instala una compilación nativa nueva y abre **Biblioteca → Detalle del libro → Iniciar sesión de lectura**. Al iniciar, concede el permiso de notificaciones si Android lo solicita. La notificación muestra el tiempo transcurrido del cronómetro libre o el tiempo restante de Pomodoro. Tócala para volver a los controles de Lectiio.
+
+Durante la prueba, minimiza la app, pausa y reanuda el temporizador y comprueba que la notificación se retire al detener la sesión o al vencer Pomodoro. Para guardar una sesión nueva, usa una página final mayor que la inicial.
+
 ### Consumir la búsqueda de libros
 
 Ejemplo de componente para una futura pantalla, sin modificar el login:

@@ -20,6 +20,8 @@ interface NewNote {
   page_number: number | null;
 }
 
+export type NoteUpdate = Partial<Pick<BookNote, 'quote_text' | 'comment' | 'page_number'>>;
+
 export const notesKey = (userId: number, userBookId: number) => ['users', userId, 'book-notes', userBookId] as const;
 
 export type NotesExportFormat = 'markdown' | 'pdf';
@@ -63,6 +65,17 @@ export function noteImageSource(noteId: number, token: string) {
     uri: apiClient.getUri({ url: `/notes/${noteId}/image` }),
     headers: { Authorization: `Bearer ${token}` },
   };
+}
+
+export async function updateBookNote(noteId: number, changes: NoteUpdate, token: string): Promise<BookNote> {
+  const { data } = await apiClient.patch<BookNote>(`/notes/${noteId}`, changes, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return data;
+}
+
+export async function deleteBookNote(noteId: number, token: string): Promise<void> {
+  await apiClient.delete(`/notes/${noteId}`, { headers: { Authorization: `Bearer ${token}` } });
 }
 
 export async function createBookNote(note: NewNote, imageUri: string | null, token: string): Promise<BookNote> {

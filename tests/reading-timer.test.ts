@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  elapsedReadingMs, formatReadingDuration, hasPomodoroEnded, parsePage, pauseOrResumeReadingTimer,
-  type ReadingDraft, restoreReadingDraft, sessionSeconds, stopReadingTimer,
+  elapsedReadingMs, formatReadingDuration, hasPomodoroEnded, parseReadingEndPage, parseReadingStartPage,
+  pauseOrResumeReadingTimer, type ReadingDraft, readingNotificationSnapshot, restoreReadingDraft, sessionSeconds, stopReadingTimer,
 } from '../src/utils/reading-timer';
 
 const initialDraft: ReadingDraft = {
@@ -47,13 +47,39 @@ describe('reading timer', () => {
     expect(sessionSeconds(20)).toBe(1);
   });
 
-  it('accepts whole page offsets and allows a session without progress', () => {
-    expect(parsePage('0', 0, 120)).toBe(0);
-    expect(parsePage('20', 20, 120)).toBe(20);
-    expect(parsePage('120', 20, 120)).toBe(120);
-    for (const page of ['', '19', '121', '21.5', '2e1', '-20']) {
-      expect(parsePage(page, 20, 120)).toBeNull();
+  it('requires at least one page of progress using whole page offsets', () => {
+    expect(parseReadingStartPage('0', 120)).toBe(0);
+    expect(parseReadingStartPage('119', 120)).toBe(119);
+    expect(parseReadingStartPage('120', 120)).toBeNull();
+    expect(parseReadingEndPage(' 21 ', 20, 120)).toBe(21);
+    expect(parseReadingEndPage('120', 119, 120)).toBe(120);
+    for (const page of ['', '19', '20', '121', '21.5', '2e1', '-20']) {
+      expect(parseReadingEndPage(page, 20, 120)).toBeNull();
     }
     expect(formatReadingDuration(2.5 * 3600)).toBe('2 h 30 min');
+  });
+
+  it('keeps the native stopwatch reference stable and freezes its clock on pause', () => {
+    expect(readingNotificationSnapshot(initialDraft, 50_000)).toEqual({
+      draftId: initialDraft.id, countdown: false, whenMs: 1000, pausedClock: null,
+    });
+    const paused = pauseOrResumeReadingTimer(initialDraft, 11_000);
+    expect(readingNotificationSnapshot(paused, 70_000)?.pausedClock).toBe('00:10');
+    const resumed = pauseOrResumeReadingTimer(paused, 80_000);
+    expect(readingNotificationSnapshot(resumed, 90_000)?.whenMs).toBe(70_000);
+    expect(readingNotificationSnapshot(stopReadingTimer(resumed, 90_000), 100_000)).toBeNull();
+  });
+
+  it('uses the Pomodoro deadline for countdowns and clears an expired notification', () => {
+    const pomodoro: ReadingDraft = { ...initialDraft, mode: 'pomodoro' };
+    expect(readingNotificationSnapshot(pomodoro, 16_000)).toEqual({
+      draftId: pomodoro.id, countdown: true, whenMs: 1_501_000, pausedClock: null,
+    });
+    const paused = pauseOrResumeReadingTimer(pomodoro, 16_000);
+    expect(readingNotificationSnapshot(paused, 2_000_000)?.pausedClock).toBe('24:45');
+    const resumed = pauseOrResumeReadingTimer(paused, 2_000_000);
+    expect(readingNotificationSnapshot(resumed, 2_015_000)?.whenMs).toBe(3_485_000);
+    expect(readingNotificationSnapshot(resumed, 3_485_000)).toBeNull();
+    expect(readingNotificationSnapshot(null, 3_485_000)).toBeNull();
   });
 });

@@ -8,9 +8,11 @@ import { type UserBook, useBooksForUser } from '@/api';
 import { useAuth } from '@/auth/provider';
 import { BookCover } from '@/components/book-cover';
 import { BookNotes } from '@/components/book-notes';
+import { BookPageCount } from '@/components/book-page-count';
 import { BookProgress } from '@/components/book-progress';
 import { BookRating } from '@/components/book-rating';
 import { BookReadingControls, BookReadingHistory } from '@/components/book-reading-sessions';
+import { BookReview } from '@/components/book-review';
 import { LibraryError, LibraryFeedback } from '@/components/library-feedback';
 import { useTheme } from '@/hooks/use-theme';
 import { formatLabels, formatReadingDate, parseUserBookId, statusLabels } from '@/utils/library';
@@ -48,7 +50,6 @@ function DetailPane({ visible, children }: PropsWithChildren<{ visible: boolean 
 function BookDetailSections({ userId, entry, section }: { userId: number; entry: UserBook; section: BookDetailSection }) {
   const colors = useTheme();
   const panelColors = { backgroundColor: colors.backgroundElement, borderColor: colors.border };
-  const review = entry.review?.trim();
 
   return (
     <View>
@@ -64,7 +65,7 @@ function BookDetailSections({ userId, entry, section }: { userId: number; entry:
         <View style={[styles.panel, panelColors]}>
           <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text }]}>Datos del libro</Text>
           <DetailField label="Formato" value={formatLabels[entry.book.format]} />
-          <DetailField label="Páginas" value={String(entry.book.total_pages)} />
+          <BookPageCount userId={userId} entry={entry} />
           <DetailField label="ISBN" value={entry.book.isbn ?? 'Sin registrar'} />
         </View>
       </DetailPane>
@@ -75,13 +76,10 @@ function BookDetailSections({ userId, entry, section }: { userId: number; entry:
       </DetailPane>
       <DetailPane visible={section === 'apuntes'}>
         <View style={[styles.panel, panelColors]}>
-          <BookNotes userId={userId} userBookId={entry.id} />
+          <BookNotes userId={userId} userBookId={entry.id} totalPages={entry.book.total_pages} />
         </View>
         <View style={[styles.panel, panelColors]}>
-          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text }]}>Tu reseña</Text>
-          <Text selectable style={[styles.review, { color: review ? colors.text : colors.textSecondary }]}>
-            {review || 'Aún no has registrado una reseña.'}
-          </Text>
+          <BookReview userId={userId} entry={entry} />
         </View>
       </DetailPane>
     </View>
@@ -114,6 +112,8 @@ export default function BookDetailScreen() {
       <ScrollView
         ref={scrollView}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         stickyHeaderIndices={entry && user ? [1] : undefined}
         scrollEventThrottle={16}
         onScroll={({ nativeEvent }) => { scrollY.current = nativeEvent.contentOffset.y; }}>
@@ -192,6 +192,5 @@ const styles = StyleSheet.create({
   field: { gap: 5 },
   label: { fontSize: 13 },
   value: { fontSize: 15, lineHeight: 22 },
-  review: { fontSize: 15, lineHeight: 24 },
   pressed: { opacity: 0.7 },
 });

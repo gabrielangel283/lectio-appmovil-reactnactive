@@ -3,11 +3,10 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ReadingPeriod } from '@/api/reading-period';
-import { readingPages } from '@/components/reading-statistics-charts';
 import { statisticsIcons as icons } from '@/constants/statistics-icons';
 import { useTheme } from '@/hooks/use-theme';
 import { formatReadingDate } from '@/utils/library';
-import { type ReadingGoalDay, readingGoalMonth, summarizeReadingGoals } from '@/utils/reading-period';
+import { type ReadingGoalDay, readingGoalMonth, readingPages, summarizeReadingGoals } from '@/utils/reading-period';
 
 const weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const numbers = new Intl.NumberFormat('es-PE');
@@ -67,7 +66,7 @@ export function ReadingGoalCalendar({ period }: { period: ReadingPeriod }) {
           <SymbolView name={icons.activeDays} size={22} tintColor={colors.accent} aria-hidden />
         </View>
         <View style={styles.heading}>
-          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Calendario de metas</Text>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Calendario de metas diarias</Text>
           {summary && (
             <Text style={[styles.copy, { color: colors.textSecondary }]}>
               Meta cumplida en {numbers.format(summary.reached)} de {numbers.format(summary.days)} {summary.days === 1 ? 'día' : 'días'}

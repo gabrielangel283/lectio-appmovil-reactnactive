@@ -1,6 +1,8 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 
+import { clearReadingNotification } from '../../modules/lectio-reading-notification';
 import { ApiProvider } from '@/api';
 import { AuthProvider, useAuth } from '@/auth/provider';
 import { Colors } from '@/constants/theme';
@@ -10,6 +12,10 @@ import SessionLoadingScreen from '@/screens/session-loading-screen';
 
 function AppStack() {
   const { isAuthenticated, isLoading } = useAuth();
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) clearReadingNotification();
+  }, [isAuthenticated, isLoading]);
+
 
   if (isLoading) return <SessionLoadingScreen />;
 

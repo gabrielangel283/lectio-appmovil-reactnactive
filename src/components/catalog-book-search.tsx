@@ -13,7 +13,7 @@ export function CatalogBookSearch({ scannedIsbn, saving, saveError, onSave, onMa
   scannedIsbn: string;
   saving: boolean;
   saveError: string | null;
-  onSave: (book: ExternalBook) => void;
+  onSave: (book: ExternalBook, pagesEnteredManually: boolean) => void;
   onManual: () => void;
 }) {
   const colors = useTheme();
@@ -80,9 +80,9 @@ export function CatalogBookSearch({ scannedIsbn, saving, saveError, onSave, onMa
                 saving={saving}
                 showIsbn
                 saveError={bookId === selectedBookId ? saveError : null}
-                onSave={(confirmedBook) => {
+                onSave={(confirmedBook, pagesEnteredManually) => {
                   setSelectedBookId(bookId);
-                  onSave(confirmedBook);
+                  onSave(confirmedBook, pagesEnteredManually);
                 }}
               />
             );

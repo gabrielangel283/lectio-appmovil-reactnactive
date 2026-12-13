@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { ReadingPeriod } from '@/api/reading-period';
-import { calendarDate, pickerDate, readingDayCount, readingDayWindow, readingGoalMonth, readingWeekWindow, summarizeReadingDays, summarizeReadingGoals, validateReadingDates } from '@/utils/reading-period';
+import { calendarDate, pickerDate, readingDayCount, readingDayWindow, readingGoalMonth, readingWeekWindow, summarizeReadingDays, summarizeReadingGoals, validateReadingDates, weeklyGoalHistory } from '@/utils/reading-period';
 
 const period: ReadingPeriod = {
   today: '2026-12-05', start_date: '2026-11-28', end_date: '2026-12-03', top_books: [],
@@ -91,4 +91,35 @@ test('el calendario conserva la meta anterior al editarla y cruza meses sin incl
     { date: '2026-11-30', pages: 20, goal: 20, status: 'reached' },
   ]);
   expect(summarizeReadingGoals({ ...changed, goal_targets: [] })).toBeNull();
+});
+
+test('el historial semanal aplica la meta de cada lunes y omite semanas parciales, abiertas o sin meta', () => {
+  const withWeeklyGoals: ReadingPeriod = {
+    ...period,
+    today: '2027-01-24',
+    start_date: '2026-12-23',
+    end_date: '2027-01-24',
+    weekly_goal_targets: [
+      { effective_date: '2026-12-21', weekly_page_goal: 30 },
+      { effective_date: '2027-01-04', weekly_page_goal: null },
+      { effective_date: '2027-01-11', weekly_page_goal: 50 },
+    ],
+    daily: [
+      { date: '2026-12-23', pages_read: 60, session_count: 1, duration_seconds: null },
+      { date: '2026-12-28', pages_read: 21, session_count: 1, duration_seconds: null },
+      { date: '2027-01-03', pages_read: 9, session_count: 1, duration_seconds: null },
+      { date: '2027-01-04', pages_read: 80, session_count: 1, duration_seconds: null },
+      { date: '2027-01-18', pages_read: 50, session_count: 1, duration_seconds: null },
+    ],
+  };
+  expect(weeklyGoalHistory(withWeeklyGoals)).toEqual([
+    { start: '2027-01-11', end: '2027-01-17', pages: 0, goal: 50, reached: false },
+    { start: '2026-12-28', end: '2027-01-03', pages: 30, goal: 30, reached: true },
+  ]);
+  expect(weeklyGoalHistory({ ...withWeeklyGoals, end_date: '2027-01-14' })).toHaveLength(1);
+  expect(weeklyGoalHistory({ ...withWeeklyGoals, start_date: '2026-12-27', end_date: '2027-01-02' })).toEqual([]);
+  expect(weeklyGoalHistory({ ...withWeeklyGoals, today: '2027-01-25' })[0]).toEqual(
+    { start: '2027-01-18', end: '2027-01-24', pages: 50, goal: 50, reached: true },
+  );
+  expect(weeklyGoalHistory(period)).toEqual([]);
 });

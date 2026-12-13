@@ -16,6 +16,7 @@ import { LibraryAction } from '@/components/add-book-button';
 import { LibraryError, LibraryFeedback } from '@/components/library-feedback';
 import { useTheme } from '@/hooks/use-theme';
 import { parseUserBookId } from '@/utils/library';
+import { validateNotePage } from '@/utils/notes';
 import { isTextRecognitionAvailable, recognizeQuote, textRecognitionUnavailableMessage } from '../../modules/lectio-text-recognition';
 
 type NotePhoto = Pick<ImagePicker.ImagePickerAsset, 'uri' | 'width' | 'height'>;
@@ -144,7 +145,7 @@ function NoteTextField({ control, name, label, accessibilityLabel, placeholder, 
               field.onChange(value);
               onEdit?.();
             }}
-            style={[styles.input, multiline && styles.comment, {
+            style={[styles.input, multiline && styles.multiline, name === 'quote' && styles.quote, {
               color: colors.text,
               backgroundColor: colors.field,
               borderColor: error ? colors.error : colors.fieldBorder,
@@ -208,14 +209,6 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
   const clearContentError = () => {
     if (errors.root?.content) clearErrors('root.content');
   };
-
-  function validatePage(value: string) {
-    const page = value.trim();
-    const number = Number(page);
-    return !page || (/^\d+$/.test(page) && Number.isInteger(number) && number >= 1 && number <= totalPages)
-      ? true
-      : `Ingresa una página entre 1 y ${totalPages}.`;
-  }
 
   async function extractQuote(uri: string) {
     Keyboard.dismiss();
@@ -369,7 +362,7 @@ function NoteForm({ userId, userBookId, totalPages, title }: {
         accessibilityLabel="Página (opcional)"
         placeholder={`De 1 a ${totalPages}`}
         disabled={busy}
-        validate={validatePage}
+        validate={(value) => validateNotePage(value, totalPages)}
       />
       <View style={[styles.photoPanel, { backgroundColor: colors.field, borderColor: colors.border }]}>
         <Text style={[styles.label, { color: colors.text }]}>Imagen (opcional)</Text>
@@ -455,7 +448,8 @@ const styles = StyleSheet.create({
   label: { fontSize: 15, fontWeight: '700' },
   hint: { fontSize: 13, lineHeight: 19 },
   input: { minHeight: 46, padding: 12, fontSize: 16, borderWidth: 1, borderRadius: 12 },
-  comment: { height: 104, textAlignVertical: 'top' },
+  multiline: { height: 104, textAlignVertical: 'top' },
+  quote: { height: 136 },
   review: { height: 176, textAlignVertical: 'top' },
   photoPanel: { gap: 12, padding: 12, borderWidth: 1, borderRadius: 16 },
   optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

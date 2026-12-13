@@ -13,7 +13,7 @@ export function IsbnBookResults({ isbn, userId, saving, saveError, onSave, onSca
   userId: number;
   saving: boolean;
   saveError: string | null;
-  onSave: (book: ExternalBook) => void;
+  onSave: (book: ExternalBook, pagesEnteredManually: boolean) => void;
   onScan: () => void;
   onSearch: () => void;
   onManual: () => void;

@@ -10,7 +10,7 @@ import { bookPageCountSchema } from '@/schemas/library-book';
 export function CatalogBookCard({ book, saving, onSave, showIsbn = false, saveError }: {
   book: IsbnLookupBook;
   saving: boolean;
-  onSave: (book: ExternalBook) => void;
+  onSave: (book: ExternalBook, pagesEnteredManually: boolean) => void;
   showIsbn?: boolean;
   saveError?: string | null;
 }) {
@@ -57,7 +57,7 @@ export function CatalogBookCard({ book, saving, onSave, showIsbn = false, saveEr
         label={saving ? 'Guardando…' : 'Confirmar y guardar'}
         disabled={saving || totalPages === undefined}
         onPress={() => {
-          if (totalPages !== undefined) onSave({ ...book, total_pages: totalPages });
+          if (totalPages !== undefined) onSave({ ...book, total_pages: totalPages }, book.total_pages === null);
         }}
       />
     </View>

@@ -7,7 +7,7 @@ import { LibraryAction } from '@/components/add-book-button';
 import { lectiioColors, lectiioStyles } from '@/constants/lectiio';
 import { useTheme } from '@/hooks/use-theme';
 import {
-  elapsedReadingMs, formatReadingClock, formatReadingDuration, parsePage, POMODORO_MS,
+  elapsedReadingMs, formatReadingClock, formatReadingDuration, parseReadingEndPage, parseReadingStartPage, POMODORO_MS,
   type ReadingDraft, sessionSeconds, type TimerBook, type TimerMode,
 } from '@/utils/reading-timer';
 
@@ -138,10 +138,12 @@ function SessionSummary({ draft }: { draft: ReadingDraft }) {
 }
 
 export function ReadingTimerModal({
-  draft, setup, saving, error, onClose, onStart, onTogglePause, onStop, onSave, onDiscard,
+  draft, setup, latestTotalPages, saving, error, onClose, onStart, onTogglePause, onStop, onSave, onDiscard,
+  notificationsBlocked, onNotificationSettings,
 }: {
   draft: ReadingDraft | null;
   setup: (TimerBook & { currentPage: number }) | null;
+  latestTotalPages?: number;
   saving: boolean;
   error: string | null;
   onClose: () => void;
@@ -150,20 +152,27 @@ export function ReadingTimerModal({
   onStop: () => void;
   onSave: (page: number) => void;
   onDiscard: () => void;
+  notificationsBlocked: boolean;
+  onNotificationSettings: () => void;
 }) {
   const colors = useTheme();
   const [mode, setMode] = useState<TimerMode>('free');
-  const [initialPage, setInitialPage] = useState(String(setup?.currentPage ?? 0));
+  const [initialPage, setInitialPage] = useState(() => {
+    const page = setup && setup.currentPage < (latestTotalPages ?? setup.totalPages) ? setup.currentPage : 0;
+    return String(page);
+  });
   const [finalPage, setFinalPage] = useState(draft?.submittedPage?.toString() ?? '');
   const [validation, setValidation] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const book = draft?.book ?? setup;
   if (!book) return null;
+  const totalPages = latestTotalPages ?? book.totalPages;
+  const invalidDraftStart = draft && draft.submittedPage === null && draft.startPage >= totalPages;
 
-  function submitStart(totalPages: number) {
-    const page = parsePage(initialPage, 0, totalPages);
+  function submitStart() {
+    const page = parseReadingStartPage(initialPage, totalPages);
     if (page === null) {
-      setValidation(`Ingresa una página inicial entre 0 y ${totalPages}.`);
+      setValidation(`Ingresa una página inicial entre 0 y ${totalPages - 1}.`);
       return;
     }
     setValidation(null);
@@ -171,9 +180,9 @@ export function ReadingTimerModal({
   }
 
   function submitEnd(current: ReadingDraft) {
-    const page = current.submittedPage ?? parsePage(finalPage, current.startPage, current.book.totalPages);
+    const page = current.submittedPage ?? parseReadingEndPage(finalPage, current.startPage, totalPages);
     if (page === null) {
-      setValidation(`Ingresa una página entre ${current.startPage} y ${current.book.totalPages}.`);
+      setValidation(`La página final debe ser mayor que ${current.startPage} y llegar como máximo a ${totalPages}.`);
       return;
     }
     setValidation(null);
@@ -226,28 +235,44 @@ export function ReadingTimerModal({
                     </Pressable>
                   ))}
                 </View>
-                <PageInput label="Página inicial" value={initialPage} totalPages={book.totalPages} validation={validation}
+                <PageInput label="Página inicial" value={initialPage} totalPages={totalPages} validation={validation}
                   hint="Usa 0 si aún no has completado la primera página."
                   onChange={(value) => { setInitialPage(value); setValidation(null); }} />
-                <LibraryAction label="Iniciar lectura" icon={icons.play} onPress={() => submitStart(book.totalPages)} />
+                <LibraryAction label="Iniciar lectura" icon={icons.play} onPress={submitStart} />
               </>
             ) : draft.finished ? (
               <>
                 <SessionSummary draft={draft} />
-                <PageInput label="Página final" value={draft.submittedPage?.toString() ?? finalPage} totalPages={book.totalPages}
-                  hint={`Ingresa una página entre ${draft.startPage} y ${book.totalPages}.`} validation={validation}
-                  editable={!saving && draft.submittedPage === null && !confirmDiscard}
-                  onChange={(value) => { setFinalPage(value); setValidation(null); }} />
+                {invalidDraftStart ? (
+                  <Text accessibilityRole="alert" style={[styles.hint, { color: colors.error }]}>
+                    La página inicial debe ser anterior a la página {totalPages}. Descarta el borrador para empezar en otra página.
+                  </Text>
+                ) : (
+                  <PageInput label="Página final" value={draft.submittedPage?.toString() ?? finalPage} totalPages={totalPages}
+                    hint={draft.submittedPage === null
+                      ? `Ingresa una página entre ${draft.startPage + 1} y ${totalPages}.`
+                      : 'Se reintentará con esta página.'}
+                    validation={validation} editable={!saving && draft.submittedPage === null && !confirmDiscard}
+                    onChange={(value) => { setFinalPage(value); setValidation(null); }} />
+                )}
                 {error && <Text accessibilityRole="alert" style={[styles.hint, { color: colors.error }]}>{error}</Text>}
                 <LibraryAction
                   label={saving && !confirmDiscard ? 'Guardando…' : draft.submittedPage === null ? 'Guardar sesión' : 'Reintentar'}
                   icon={draft.submittedPage === null ? icons.check : icons.retry}
-                  onPress={() => submitEnd(draft)} disabled={saving || confirmDiscard}
+                  onPress={() => submitEnd(draft)} disabled={saving || confirmDiscard || Boolean(invalidDraftStart)}
                 />
               </>
             ) : (
               <>
                 <Clock draft={draft} />
+                {notificationsBlocked && (
+                  <View style={[styles.panel, { backgroundColor: colors.backgroundElement, borderColor: colors.border }]}>
+                    <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                      Activa las notificaciones para ver el tiempo fuera de Lectiio.
+                    </Text>
+                    <LibraryAction label="Abrir ajustes" onPress={onNotificationSettings} disabled={saving} secondary />
+                  </View>
+                )}
                 <View style={styles.options}>
                   <View style={styles.action}>
                     <LibraryAction label={draft.runningSince === null ? 'Reanudar' : 'Pausar'}

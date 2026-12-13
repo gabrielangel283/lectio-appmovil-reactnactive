@@ -2,18 +2,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { uuid } from 'expo';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 
+import { clearReadingNotification, readingNotification, requestReadingNotificationPermission } from '../../modules/lectio-reading-notification';
 import { ApiError, getApiErrorMessage, type UserBook } from '@/api';
 import { readingActivityKey } from '@/api/reading-activity';
 import { readingPeriodsKey } from '@/api/reading-period';
 import { readingSessionsKey, recordReadingSession } from '@/api/sessions';
-import { userBooksKey } from '@/api/user';
+import { useBooksForUser, userBooksKey } from '@/api/user';
 import { getAccessToken, subscribeToSession } from '@/auth/token-store';
 import { ReadingTimerModal } from '@/components/reading-timer-modal';
 import {
   elapsedReadingMs, hasPomodoroEnded, pauseOrResumeReadingTimer, POMODORO_MS,
-  type ReadingDraft, restoreReadingDraft, sessionSeconds, stopReadingTimer, type TimerBook, type TimerMode,
+  type ReadingDraft, readingNotificationSnapshot, restoreReadingDraft, sessionSeconds, stopReadingTimer, type TimerBook, type TimerMode,
 } from '@/utils/reading-timer';
 
 type TimerSetup = TimerBook & { currentPage: number };
@@ -76,6 +77,11 @@ export function ReadingTimerProvider({ userId, children }: PropsWithChildren<{ u
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notificationsBlocked, setNotificationsBlocked] = useState(false);
+  const notificationSessionActive = useRef(false);
+  const activeBookId = draft?.book.id ?? setup?.id;
+  const { data: books } = useBooksForUser(activeBookId === undefined ? undefined : userId);
+  const latestTotalPages = books?.find((entry) => entry.id === activeBookId)?.book.total_pages;
 
   const setCurrentDraft = useCallback((next: ReadingDraft | null) => {
     currentDraft.current = next;
@@ -135,12 +141,59 @@ export function ReadingTimerProvider({ userId, children }: PropsWithChildren<{ u
   }, [draft, updateTimer]);
 
   useEffect(() => {
-    const unsubscribe = subscribeToSession(() => request.current?.abort());
+    notificationSessionActive.current = true;
+    const unsubscribe = subscribeToSession(() => {
+      notificationSessionActive.current = false;
+      clearReadingNotification();
+      request.current?.abort();
+    });
     return () => {
+      notificationSessionActive.current = false;
       unsubscribe();
       request.current?.abort();
     };
   }, []);
+
+  const syncNotification = useCallback(() => {
+    if (!readingNotification || !notificationSessionActive.current) return;
+    const current = currentDraft.current;
+    const snapshot = readingNotificationSnapshot(current, Date.now());
+    if (!snapshot) {
+      clearReadingNotification();
+      setNotificationsBlocked(false);
+      return;
+    }
+    void readingNotification.show(snapshot.draftId, snapshot.countdown, snapshot.whenMs, snapshot.pausedClock)
+      .then((enabled) => {
+        if (notificationSessionActive.current && currentDraft.current === current) setNotificationsBlocked(!enabled);
+      }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (ready) syncNotification();
+  }, [draft, ready, syncNotification]);
+
+  useEffect(() => {
+    if (!ready || !readingNotification) return;
+    const notification = readingNotification;
+    function openRequestedDraft() {
+      void notification.consumeOpenRequest().then((draftId) => {
+        if (draftId && notificationSessionActive.current && currentDraft.current?.id === draftId) setVisible(true);
+      }).catch(() => {});
+    }
+    const open = notification.addListener('onOpenReadingTimer', openRequestedDraft);
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        openRequestedDraft();
+        syncNotification();
+      }
+    });
+    openRequestedDraft();
+    return () => {
+      open.remove();
+      appState.remove();
+    };
+  }, [ready, syncNotification]);
 
   function openTimer(entry: UserBook) {
     if (!ready) return;
@@ -156,11 +209,14 @@ export function ReadingTimerProvider({ userId, children }: PropsWithChildren<{ u
 
   function start(mode: TimerMode, startPage: number) {
     if (!setup || currentDraft.current) return;
-    const book = { id: setup.id, title: setup.title, totalPages: setup.totalPages };
+    const book = { id: setup.id, title: setup.title, totalPages: latestTotalPages ?? setup.totalPages };
     updateTimer({
       id: uuid.v4(), book, mode, startPage, elapsedMs: 0,
       runningSince: Date.now(), finished: false, submittedPage: null,
     });
+    if (readingNotification) {
+      void requestReadingNotificationPermission().then(syncNotification, () => {});
+    }
   }
 
   function togglePause() {
@@ -238,6 +294,7 @@ export function ReadingTimerProvider({ userId, children }: PropsWithChildren<{ u
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 422) {
         updateTimer({ ...next, submittedPage: null });
+        void queryClient.invalidateQueries({ queryKey: userBooksKey(userId) });
       }
       setError(recorded ? 'La sesión se guardó. Reintenta para cerrar el borrador.' : getApiErrorMessage(failure));
     } finally {
@@ -254,7 +311,8 @@ export function ReadingTimerProvider({ userId, children }: PropsWithChildren<{ u
       {children}
       {visible && (draft || setup) && (
         <ReadingTimerModal
-          draft={draft} setup={setup} saving={saving} error={error} onClose={close}
+          draft={draft} setup={setup} latestTotalPages={latestTotalPages} saving={saving} error={error} onClose={close}
+          notificationsBlocked={notificationsBlocked} onNotificationSettings={() => { void Linking.openSettings().catch(() => {}); }}
           onStart={start} onTogglePause={togglePause} onStop={stop}
           onSave={(page) => void save(page)} onDiscard={() => void discard()}
         />
