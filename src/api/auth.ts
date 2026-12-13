@@ -57,6 +57,14 @@ export async function logout(token: string): Promise<void> {
   });
 }
 
+export async function saveReadingGoal(dailyPageGoal: number, token: string): Promise<number> {
+  const { data } = await apiClient.put<{ daily_page_goal: number }>(
+    '/users/me/reading-goal', { daily_page_goal: dailyPageGoal },
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  return data.daily_page_goal;
+}
+
 export type PasswordStatus = { has_password: boolean; can_add_password: boolean };
 
 export async function getPasswordStatus(token: string, signal?: AbortSignal): Promise<PasswordStatus> {

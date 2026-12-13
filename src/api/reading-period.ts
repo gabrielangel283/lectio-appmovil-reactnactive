@@ -13,10 +13,13 @@ export interface DailyReading {
   duration_seconds: number | null;
 }
 
+export type ReadingGoalTarget = { effective_date: string; daily_page_goal: number };
+
 export interface ReadingPeriod extends ReadingDates {
   today: string;
   daily: DailyReading[];
   top_books: { user_book_id: number; book_title: string; pages_read: number }[];
+  goal_targets: ReadingGoalTarget[];
 }
 
 export const readingPeriodsKey = (userId: number | undefined) => ['users', userId, 'reading-periods'] as const;

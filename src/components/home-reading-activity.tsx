@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { getApiErrorMessage, type UserBook } from '@/api';
-import { useReadingActivity } from '@/api/reading-activity';
+import type { useReadingActivity } from '@/api/reading-activity';
 import { LibraryFeedback } from '@/components/library-feedback';
 import { useReadingTimer } from '@/components/reading-timer-provider';
 import { useTheme } from '@/hooks/use-theme';
@@ -12,12 +12,11 @@ import { formatReadingDuration } from '@/utils/reading-timer';
 
 const numberFormat = new Intl.NumberFormat('es-PE');
 
-export function HomeReadingActivity({ userId, reading, emptyLibrary }: {
-  userId: number | undefined;
+export function HomeReadingActivity({ activity, reading, emptyLibrary }: {
+  activity: ReturnType<typeof useReadingActivity>;
   reading: UserBook | undefined;
   emptyLibrary: boolean;
 }) {
-  const activity = useReadingActivity(userId);
   const timer = useReadingTimer();
   const colors = useTheme();
   const textColor = { color: colors.text };

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 
 import { apiClient } from './client';
 
@@ -42,14 +42,20 @@ export async function searchBooks(query: string, signal?: AbortSignal): Promise<
   return data;
 }
 
-export function useSearchBooks(query: string) {
+export function searchBooksOptions(query: string) {
   const term = query.trim();
 
-  return useQuery({
+  return queryOptions({
     queryKey: ['books', 'search', term],
     queryFn: ({ signal }) => searchBooks(term, signal),
     enabled: term.length > 0 && term.length <= 300,
+    networkMode: 'always',
+    retry: false,
   });
+}
+
+export function useSearchBooks(query: string) {
+  return useQuery(searchBooksOptions(query));
 }
 
 

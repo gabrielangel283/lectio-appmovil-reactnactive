@@ -11,7 +11,10 @@ interface RecentReadingSession {
   duration_seconds: number | null;
 }
 
-interface ReadingActivity {
+export interface ReadingActivity {
+  today: string;
+  pages_today: number;
+  daily_page_goal: number;
   pages_last_7_days: number;
   sessions_last_7_days: number;
   seconds_last_7_days: number;

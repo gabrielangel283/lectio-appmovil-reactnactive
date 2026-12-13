@@ -26,6 +26,17 @@ test('valida confirmación, mínimo de caracteres y límite de bytes UTF-8', () 
   expect(addPasswordSchema.safeParse({ password: 'password123', confirmation: 'different' }).success).toBe(false);
 });
 
+test('informa por separado la contraseña corta y la falta de coincidencia', () => {
+  const different = addPasswordSchema.safeParse({ password: 'corta', confirmation: 'otra' });
+  expect(different.error?.issues).toEqual(expect.arrayContaining([
+    expect.objectContaining({ path: ['password'], message: 'Usa al menos 8 caracteres.' }),
+    expect.objectContaining({ path: ['confirmation'], message: 'Las contraseñas no coinciden.' }),
+  ]));
+
+  const matching = addPasswordSchema.safeParse({ password: 'corta', confirmation: 'corta' });
+  expect(matching.error?.issues.map((issue) => issue.path)).toEqual([['password']]);
+});
+
 test('consulta y guarda con Bearer y devuelve solo el estado de contraseña', async () => {
   const signal = new AbortController().signal;
   mock.get.mockResolvedValue({ data: { has_password: false, can_add_password: true } });

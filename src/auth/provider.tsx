@@ -16,10 +16,14 @@ import {
   type LoginCredentials,
   type LoginResponse,
   logout,
+  saveReadingGoal,
   type User,
   validateSession,
 } from '@/api/auth';
+import { ApiError } from '@/api/errors';
 import { queryClient } from '@/api/query-client';
+import { readingActivityKey, type ReadingActivity } from '@/api/reading-activity';
+import { readingPeriodsKey } from '@/api/reading-period';
 
 import { getAccessToken, removeAccessToken, saveAccessToken, subscribeToSession } from './token-store';
 
@@ -30,6 +34,7 @@ type AuthContextValue = {
   signIn: (credentials: LoginCredentials) => Promise<void>;
   signInWithGoogle: (idToken: string) => Promise<void>;
   signInWithGitHub: (credentials: GitHubCredentials) => Promise<void>;
+  changeReadingGoal: (dailyPageGoal: number) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -98,6 +103,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
     await saveSession(await authenticateGitHub(credentials));
   }, [saveSession]);
 
+  const userId = user?.id;
+  const changeReadingGoal = useCallback(async (dailyPageGoal: number) => {
+    if (!token || userId === undefined || await getAccessToken() !== token) {
+      throw new ApiError('Inicia sesión nuevamente para cambiar tu meta.', 'UNAUTHORIZED', 401);
+    }
+
+    const goal = await saveReadingGoal(dailyPageGoal, token);
+    if (await getAccessToken() !== token) return;
+
+    setUser((current) => current?.id === userId ? { ...current, daily_page_goal: goal } : current);
+    queryClient.setQueryData<ReadingActivity>(readingActivityKey(userId), (current) =>
+      current && { ...current, daily_page_goal: goal });
+    void queryClient.invalidateQueries({ queryKey: readingActivityKey(userId) });
+    void queryClient.invalidateQueries({ queryKey: readingPeriodsKey(userId) });
+  }, [token, userId]);
+
   const signOut = useCallback(async () => {
     const sessionToken = await getAccessToken();
     if (sessionToken) await logout(sessionToken);
@@ -111,8 +132,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
 
   const value = useMemo(() => ({
-    user, isAuthenticated: Boolean(token && user), isLoading, signIn, signInWithGoogle, signInWithGitHub, signOut,
-  }), [user, token, isLoading, signIn, signInWithGoogle, signInWithGitHub, signOut]);
+    user, isAuthenticated: Boolean(token && user), isLoading, signIn, signInWithGoogle, signInWithGitHub, changeReadingGoal, signOut,
+  }), [user, token, isLoading, signIn, signInWithGoogle, signInWithGitHub, changeReadingGoal, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

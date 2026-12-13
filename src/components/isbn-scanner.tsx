@@ -7,7 +7,11 @@ import { AddBookButton } from '@/components/add-book-button';
 import { useTheme } from '@/hooks/use-theme';
 import { isIsbn13, normalizeIsbn } from '@/utils/isbn';
 
-export function IsbnScanner({ onIsbn, onManual }: { onIsbn: (isbn: string) => void; onManual: () => void }) {
+export function IsbnScanner({ onIsbn, onManual, onSearch }: {
+  onIsbn: (isbn: string) => void;
+  onManual: () => void;
+  onSearch: () => void;
+}) {
   const colors = useTheme();
   const focused = useIsFocused();
   const [active, setActive] = useState(AppState.currentState === 'active');
@@ -55,7 +59,14 @@ export function IsbnScanner({ onIsbn, onManual }: { onIsbn: (isbn: string) => vo
           )}
         </>
       )}
-      <AddBookButton label="Ingresar datos manualmente" onPress={onManual} secondary />
+      <AddBookButton label="Buscar por título o autor" onPress={() => {
+        scanned.current = true;
+        onSearch();
+      }} secondary />
+      <AddBookButton label="Ingresar datos manualmente" onPress={() => {
+        scanned.current = true;
+        onManual();
+      }} secondary />
     </View>
   );
 }

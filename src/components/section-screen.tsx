@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +12,35 @@ type SectionScreenProps = {
   title: string;
   children?: ReactNode;
 };
+
+const menuIcons = {
+  add: { ios: 'plus', android: 'add', web: 'add' },
+  export: { ios: 'square.and.arrow.down', android: 'download', web: 'download' },
+  logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' },
+  next: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+} as const;
+
+function SectionMenuAction({ label, icon, onPress, destructive = false }: {
+  label: string;
+  icon: SymbolViewProps['name'];
+  onPress: () => void;
+  destructive?: boolean;
+}) {
+  const colors = useTheme();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: colors.backgroundSelected }]}>
+      <View style={[styles.menuIcon, { backgroundColor: destructive ? colors.field : colors.backgroundSelected }]}>
+        <SymbolView name={icon} size={20} tintColor={destructive ? colors.error : colors.accent} aria-hidden />
+      </View>
+      <Text style={[styles.menuLabel, { color: destructive ? colors.error : colors.text }]}>{label}</Text>
+      {!destructive && <SymbolView name={menuIcons.next} size={17} tintColor={colors.textSecondary} aria-hidden />}
+    </Pressable>
+  );
+}
 
 export function SectionScreen({ title, children }: SectionScreenProps) {
   const colors = useTheme();
@@ -54,26 +83,32 @@ export function SectionScreen({ title, children }: SectionScreenProps) {
         </Pressable>
         {menuOpen && (
           <View style={[styles.menu, surface]}>
-            <Pressable
-              accessibilityRole="button"
+            <SectionMenuAction
+              label="Agregar libro"
+              icon={menuIcons.add}
+              onPress={() => {
+                setMenuOpen(false);
+                router.push('/biblioteca/agregar');
+              }}
+            />
+            <SectionMenuAction
+              label="Exportar apuntes"
+              icon={menuIcons.export}
               onPress={() => {
                 setMenuOpen(false);
                 router.push('/exportar-apuntes');
               }}
-              style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: colors.backgroundSelected }]}>
-              <SymbolView name={{ ios: 'square.and.arrow.down', android: 'download', web: 'download' }} size={20} tintColor={colors.accent} aria-hidden />
-              <Text style={[styles.menuLabel, { color: colors.text }]}>Exportar apuntes</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
+            />
+            <View style={[styles.menuDivider, { backgroundColor: colors.border }]} aria-hidden />
+            <SectionMenuAction
+              label="Cerrar sesión"
+              icon={menuIcons.logout}
+              destructive
               onPress={() => {
                 setMenuOpen(false);
                 setShowLogout(true);
               }}
-              style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: colors.backgroundSelected }]}>
-              <SymbolView name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }} size={20} tintColor={colors.error} aria-hidden />
-              <Text style={[styles.menuLabel, { color: colors.error }]}>Cerrar sesión</Text>
-            </Pressable>
+            />
           </View>
         )}
       </View>
@@ -105,10 +140,12 @@ const styles = StyleSheet.create({
   },
   toolbar: { width: '100%', maxWidth: 600, alignSelf: 'center', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingTop: 18, paddingBottom: 8, zIndex: 2 },
   trigger: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 14 },
-  menu: { position: 'absolute', top: '100%', right: 24, width: 224, maxWidth: '85%', padding: 6, borderWidth: 1, borderRadius: 16, boxShadow: '0px 8px 24px rgba(7, 28, 55, 0.20)' },
-  menuItem: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 10 },
-  menuLabel: { flexShrink: 1, fontSize: 15, fontWeight: '700' },
-  dismissMenu: { ...StyleSheet.absoluteFill, zIndex: 1 },
+  menu: { position: 'absolute', top: '100%', right: 24, width: 260, maxWidth: '85%', padding: 8, gap: 2, borderWidth: 1, borderRadius: 20, boxShadow: '0px 12px 30px rgba(7, 28, 55, 0.22)' },
+  menuItem: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 12 },
+  menuIcon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  menuLabel: { flex: 1, fontSize: 15, fontWeight: '700' },
+  menuDivider: { height: StyleSheet.hairlineWidth, marginVertical: 4, marginHorizontal: 8 },
+  dismissMenu: { ...StyleSheet.absoluteFill, zIndex: 1, backgroundColor: 'rgba(7, 28, 55, 0.13)' },
   title: {
     fontSize: 30,
     fontWeight: '800',

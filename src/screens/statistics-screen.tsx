@@ -8,6 +8,7 @@ import { useReadingPeriod, type ReadingDates, type ReadingPeriod, type ReadingPe
 import { useAuth } from '@/auth/provider';
 import { LibraryAction } from '@/components/add-book-button';
 import { LibraryFeedback } from '@/components/library-feedback';
+import { ReadingGoalCalendar } from '@/components/reading-goal-calendar';
 import { ReadingBooksChart, readingPages, ReadingWindowChart } from '@/components/reading-statistics-charts';
 import { SectionScreen } from '@/components/section-screen';
 import { StatisticsDateField } from '@/components/statistics-date-field';
@@ -16,7 +17,7 @@ import { mainSections } from '@/constants/main-sections';
 import { statisticsIcons as icons } from '@/constants/statistics-icons';
 import { useTheme } from '@/hooks/use-theme';
 import { formatReadingDate, libraryHref } from '@/utils/library';
-import { calendarDate, formatReadingRange, readingDayCount, summarizeReadingDays, validateReadingDates } from '@/utils/reading-period';
+import { calendarDate, formatReadingRange, summarizeReadingDays, validateReadingDates } from '@/utils/reading-period';
 import { formatReadingDuration } from '@/utils/reading-timer';
 
 const presets = [7, 30, 90] as const;
@@ -114,10 +115,9 @@ function PeriodControls({ filter, data, onChange }: {
   );
 }
 
-function PeriodSummary({ data, goal }: { data: ReadingPeriod; goal: number | undefined }) {
+function PeriodSummary({ data }: { data: ReadingPeriod }) {
   const colors = useTheme();
-  const summary = summarizeReadingDays(data.daily, goal);
-  const periodDays = readingDayCount(data);
+  const summary = summarizeReadingDays(data.daily);
   const metrics = [
     { label: 'Páginas leídas', value: numbers.format(summary.pages), icon: icons.pages, featured: true },
     { label: 'Tiempo registrado', value: summary.seconds === null ? '—' : formatReadingDuration(summary.seconds).replace(/(\d) (h|min|s)/g, '$1\u00A0$2'), icon: icons.time, compact: true },
@@ -142,33 +142,17 @@ function PeriodSummary({ data, goal }: { data: ReadingPeriod; goal: number | und
           </View>
         ))}
       </View>
-      {Boolean(goal || summary.best) && (
+      {summary.best && (
         <View style={[styles.insights, { backgroundColor: colors.backgroundElement, borderColor: colors.border }]}>
-          {!!goal && (
-            <View style={styles.insight}>
-              <View style={[styles.metricIcon, { backgroundColor: colors.backgroundSelected }]}>
-                <SymbolView name={icons.goal} size={18} tintColor={colors.accent} aria-hidden />
-              </View>
-              <View style={styles.insightCopy}>
-                <Text style={[styles.insightLabel, { color: colors.text }]}>Meta diaria · {readingPages(goal)}</Text>
-                <Text style={[styles.periodLabel, { color: colors.textSecondary }]}>Alcanzada en {numbers.format(summary.goalDays)} de {numbers.format(periodDays)} días</Text>
-                <View aria-hidden style={[styles.goalTrack, { backgroundColor: colors.backgroundSelected }]}>
-                  <View style={[styles.goalFill, { backgroundColor: colors.accent, width: `${summary.goalDays / periodDays * 100}%` }]} />
-                </View>
-              </View>
+          <View style={styles.insight}>
+            <View style={[styles.metricIcon, { backgroundColor: colors.backgroundSelected }]}>
+              <SymbolView name={icons.best} size={18} tintColor={colors.accent} aria-hidden />
             </View>
-          )}
-          {summary.best && (
-            <View style={[styles.insight, !!goal && styles.insightDivider, { borderColor: colors.border }]}>
-              <View style={[styles.metricIcon, { backgroundColor: colors.backgroundSelected }]}>
-                <SymbolView name={icons.best} size={18} tintColor={colors.accent} aria-hidden />
-              </View>
-              <View style={styles.insightCopy}>
-                <Text style={[styles.insightLabel, { color: colors.text }]}>Día con más páginas · {readingPages(summary.best.pages_read)}</Text>
-                <Text style={[styles.periodLabel, { color: colors.textSecondary }]}>{formatReadingDate(summary.best.date)}</Text>
-              </View>
+            <View style={styles.insightCopy}>
+              <Text style={[styles.insightLabel, { color: colors.text }]}>Día con más páginas · {readingPages(summary.best.pages_read)}</Text>
+              <Text style={[styles.periodLabel, { color: colors.textSecondary }]}>{formatReadingDate(summary.best.date)}</Text>
             </View>
-          )}
+          </View>
         </View>
       )}
     </View>
@@ -177,10 +161,10 @@ function PeriodSummary({ data, goal }: { data: ReadingPeriod; goal: number | und
 
 export default function StatisticsScreen() {
   const { user } = useAuth();
-  return <UserStatistics key={user?.id} userId={user?.id} goal={user?.daily_page_goal} />;
+  return <UserStatistics key={user?.id} userId={user?.id} />;
 }
 
-function UserStatistics({ userId, goal }: { userId: number | undefined; goal: number | undefined }) {
+function UserStatistics({ userId }: { userId: number | undefined }) {
   const [filter, setFilter] = useState<ReadingPeriodFilter>({ days: 30 });
   const colors = useTheme();
   const query = useReadingPeriod(userId, filter);
@@ -202,7 +186,8 @@ function UserStatistics({ userId, goal }: { userId: number | undefined; goal: nu
         )}
         {data && (
           <View key={`${data.start_date}/${data.end_date}`} style={styles.screen}>
-            <PeriodSummary data={data} goal={goal} />
+            <PeriodSummary data={data} />
+            <ReadingGoalCalendar period={data} />
             {data.daily.length > 0 ? (
               <>
                 <ReadingWindowChart period={data} />
@@ -249,8 +234,5 @@ const styles = StyleSheet.create({
   insights: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 13 },
   insight: { flexDirection: 'row', gap: 10, paddingVertical: 11 },
   insightCopy: { flex: 1, gap: 2 },
-  insightDivider: { borderTopWidth: StyleSheet.hairlineWidth },
   insightLabel: { fontSize: 14, fontWeight: '700' },
-  goalTrack: { height: 5, borderRadius: 3, overflow: 'hidden', marginTop: 5 },
-  goalFill: { height: '100%', borderRadius: 3 },
 });

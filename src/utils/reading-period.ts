@@ -1,10 +1,11 @@
-import type { DailyReading, ReadingDates, ReadingPeriod } from '@/api/reading-period';
+import type { DailyReading, ReadingDates, ReadingGoalTarget, ReadingPeriod } from '@/api/reading-period';
 
 const dayMs = 86_400_000;
 const lineDays = 31;
 const chartWeeks = 8;
 const daysPerWeek = 7;
 const shortDate = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const monthDate = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 const dayIndex = (value: string) => Date.parse(`${value}T00:00:00Z`) / dayMs;
 const isoDay = (index: number) => new Date(index * dayMs).toISOString().slice(0, 10);
@@ -49,13 +50,12 @@ function addDuration(a: number | null, b: number | null): number | null {
   return a === null && b === null ? null : (a ?? 0) + (b ?? 0);
 }
 
-export function summarizeReadingDays(daily: readonly DailyReading[], goal: number | undefined) {
-  const summary = { pages: 0, sessions: 0, seconds: null as number | null, goalDays: 0, best: undefined as DailyReading | undefined };
+export function summarizeReadingDays(daily: readonly DailyReading[]) {
+  const summary = { pages: 0, sessions: 0, seconds: null as number | null, best: undefined as DailyReading | undefined };
   for (const day of daily) {
     summary.pages += day.pages_read;
     summary.sessions += day.session_count;
     summary.seconds = addDuration(summary.seconds, day.duration_seconds);
-    if (goal && day.pages_read >= goal) summary.goalDays += 1;
     if (day.pages_read > 0 && day.pages_read >= (summary.best?.pages_read ?? 0)) summary.best = day;
   }
   return summary;
@@ -79,6 +79,79 @@ export function readingDayWindow(period: ReadingPeriod, offset: number) {
 
 function monday(index: number): number {
   return index - (new Date(index * dayMs).getUTCDay() + 6) % daysPerWeek;
+}
+
+function goalOn(date: string, targets: readonly ReadingGoalTarget[]) {
+  let first = 0;
+  let end = targets.length;
+  while (first < end) {
+    const middle = Math.floor((first + end) / 2);
+    if (targets[middle].effective_date <= date) first = middle + 1;
+    else end = middle;
+  }
+  return targets[first - 1]?.daily_page_goal;
+}
+
+export function summarizeReadingGoals(period: ReadingPeriod) {
+  const firstTarget = period.goal_targets?.[0];
+  if (!firstTarget || firstTarget.effective_date > period.end_date) return null;
+
+  const start_date = firstTarget.effective_date > period.start_date ? firstTarget.effective_date : period.start_date;
+  const days = readingDayCount({ start_date, end_date: period.end_date });
+  let reached = 0;
+  for (const day of period.daily) {
+    const goal = goalOn(day.date, period.goal_targets);
+    if (goal !== undefined && day.pages_read >= goal) reached++;
+  }
+  return { start_date, days, reached };
+}
+
+type ReadingGoalStatus = 'reached' | 'in-progress' | 'below' | 'empty';
+
+export type ReadingGoalDay = {
+  date: string;
+  pages: number;
+  goal: number;
+  status: ReadingGoalStatus;
+};
+
+function goalStatus(date: string, today: string, pages: number, goal: number): ReadingGoalStatus {
+  if (pages >= goal) return 'reached';
+  if (date === today) return 'in-progress';
+  return pages > 0 ? 'below' : 'empty';
+}
+
+function monthIndex(date: string) {
+  return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+}
+
+function monthStart(index: number) {
+  return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String(index % 12 + 1).padStart(2, '0')}-01`;
+}
+
+export function readingGoalMonth(period: ReadingPeriod, startDate: string, offset: number) {
+  const index = Math.max(monthIndex(startDate), monthIndex(period.end_date) - offset);
+  const start = dayIndex(monthStart(index));
+  const first = Math.max(start, dayIndex(startDate));
+  const last = Math.min(dayIndex(period.end_date), dayIndex(monthStart(index + 1)) - 1);
+  const pages = new Map(period.daily.map((day) => [day.date, day.pages_read]));
+  const weeks: (ReadingGoalDay | null)[][] = [];
+
+  for (let week = monday(first); week <= last; week += daysPerWeek) {
+    const days = Array.from({ length: daysPerWeek }, (_, column) => {
+      const day = week + column;
+      if (day < first || day > last) return null;
+
+      const date = isoDay(day);
+      const goal = goalOn(date, period.goal_targets);
+      if (goal === undefined) return null;
+      const pagesRead = pages.get(date) ?? 0;
+      return { date, pages: pagesRead, goal, status: goalStatus(date, period.today, pagesRead, goal) };
+    });
+    weeks.push(days);
+  }
+
+  return { label: monthDate.format(start * dayMs), weeks, hasOlder: index > monthIndex(startDate) };
 }
 
 export function readingWeekWindow(period: ReadingPeriod, offset: number) {

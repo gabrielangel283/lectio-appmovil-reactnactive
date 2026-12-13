@@ -14,6 +14,7 @@ import { userBooksKey } from '@/api/user';
 import { useAuth } from '@/auth/provider';
 import { getAccessToken } from '@/auth/token-store';
 import { AddBookButton } from '@/components/add-book-button';
+import { CatalogBookSearch } from '@/components/catalog-book-search';
 import { IsbnBookResults } from '@/components/isbn-book-results';
 import { IsbnScanner } from '@/components/isbn-scanner';
 import { LibraryFeedback } from '@/components/library-feedback';
@@ -25,6 +26,7 @@ const icons = {
   back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
   next: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   scan: { ios: 'barcode.viewfinder', android: 'barcode_scanner', web: 'barcode_scanner' },
+  search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
   manual: { ios: 'square.and.pencil', android: 'edit_note', web: 'edit_note' },
   camera: { ios: 'camera', android: 'photo_camera', web: 'photo_camera' },
   settings: { ios: 'gearshape', android: 'settings', web: 'settings' },
@@ -33,7 +35,7 @@ const icons = {
 type Step =
   | { name: 'choose' | 'permission' | 'camera' }
   | { name: 'camera-denied'; canAskAgain: boolean; settingsError?: boolean }
-  | { name: 'manual' | 'lookup'; isbn: string }
+  | { name: 'manual' | 'lookup' | 'search'; isbn: string }
   | { name: 'camera-unavailable'; reason: string };
 
 function scannerStep({ granted, canAskAgain }: PermissionResponse): Step {
@@ -138,7 +140,12 @@ function AddBook({ userId }: { userId: number }) {
   }
 
   function openManual(isbn = '') {
+    Keyboard.dismiss();
     goTo({ name: 'manual', isbn });
+  }
+
+  function openSearch(isbn = '') {
+    goTo({ name: 'search', isbn });
   }
 
   async function startScanner() {
@@ -193,14 +200,21 @@ function AddBook({ userId }: { userId: number }) {
     if (returnsToLibrary) {
       router.dismissTo('/biblioteca');
     } else {
+      Keyboard.dismiss();
       goTo({ name: 'choose' });
     }
   }
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView key={step.name} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={styles.screen} enabled={Platform.OS === 'android'} behavior="padding">
+        <ScrollView
+          key={step.name}
+          style={styles.screen}
+          contentContainerStyle={styles.content}
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'none'}
+          keyboardShouldPersistTaps="handled">
           <Pressable
             accessibilityRole="button"
             disabled={saving}
@@ -222,6 +236,12 @@ function AddBook({ userId }: { userId: number }) {
                   icon={icons.scan}
                   primary
                   onPress={() => void startScanner()}
+                />
+                <BookEntryOption
+                  label="Buscar por título o autor"
+                  description="Encuentra el libro en el catálogo."
+                  icon={icons.search}
+                  onPress={() => openSearch()}
                 />
                 <BookEntryOption
                   label="Ingresar datos manualmente"
@@ -246,6 +266,16 @@ function AddBook({ userId }: { userId: number }) {
             <ManualBookForm isbn={step.isbn} saving={saving} error={saveError} onSave={(book) => save({ source: 'manual', book })} />
           )}
 
+          {step.name === 'search' && (
+            <CatalogBookSearch
+              scannedIsbn={step.isbn}
+              saving={saving}
+              saveError={saveError}
+              onSave={(book) => void save({ source: 'catalog', book })}
+              onManual={() => openManual(step.isbn)}
+            />
+          )}
+
           {step.name === 'permission' && <LibraryFeedback title="Abriendo la cámara…" loading />}
 
           {step.name === 'camera-denied' && (
@@ -266,6 +296,7 @@ function AddBook({ userId }: { userId: number }) {
                   No se pudieron abrir los ajustes. Puedes activar la cámara desde los ajustes del teléfono.
                 </Text>
               )}
+              <AddBookButton label="Buscar por título o autor" icon={icons.search} onPress={() => openSearch()} secondary />
               <AddBookButton label="Ingresar datos manualmente" icon={icons.manual} onPress={() => openManual()} secondary />
             </View>
           )}
@@ -273,12 +304,17 @@ function AddBook({ userId }: { userId: number }) {
           {step.name === 'camera-unavailable' && (
             <View style={styles.options}>
               <LibraryFeedback title="No se pudo abrir la cámara" description={step.reason} />
-              <AddBookButton label="Ingresar datos manualmente" icon={icons.manual} onPress={() => openManual()} />
+              <AddBookButton label="Buscar por título o autor" icon={icons.search} onPress={() => openSearch()} />
+              <AddBookButton label="Ingresar datos manualmente" icon={icons.manual} onPress={() => openManual()} secondary />
             </View>
           )}
 
           {step.name === 'camera' && (
-            <IsbnScanner onIsbn={(isbn) => goTo({ name: 'lookup', isbn })} onManual={() => openManual()} />
+            <IsbnScanner
+              onIsbn={(isbn) => goTo({ name: 'lookup', isbn })}
+              onSearch={() => openSearch()}
+              onManual={() => openManual()}
+            />
           )}
 
           {step.name === 'lookup' && (
@@ -289,6 +325,7 @@ function AddBook({ userId }: { userId: number }) {
               saveError={saveError}
               onSave={(book) => void save({ source: 'catalog', book })}
               onScan={() => void startScanner()}
+              onSearch={() => openSearch(step.isbn)}
               onManual={() => openManual(step.isbn)}
             />
           )}

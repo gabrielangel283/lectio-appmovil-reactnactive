@@ -4,8 +4,10 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import Svg, { Circle } from 'react-native-svg';
 
 import { useBooksForUser, type UserBook } from '@/api';
+import { useReadingActivity } from '@/api/reading-activity';
 import { useAuth } from '@/auth/provider';
 import { HomeReadingActivity } from '@/components/home-reading-activity';
+import { HomeReadingGoal } from '@/components/home-reading-goal';
 import { SectionScreen } from '@/components/section-screen';
 import { mainSections } from '@/constants/main-sections';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -93,8 +95,9 @@ function ReadingProgress({ entry, isDark }: { entry?: UserBook; isDark: boolean 
 }
 
 export default function HomeScreen() {
-  const { user } = useAuth();
+  const { user, changeReadingGoal } = useAuth();
   const { data: books, error } = useBooksForUser(user?.id);
+  const activity = useReadingActivity(user?.id);
   const colors = useTheme();
   const isDark = useColorScheme() === 'dark';
   const { width, fontScale } = useWindowDimensions();
@@ -115,6 +118,10 @@ export default function HomeScreen() {
   return (
     <SectionScreen {...mainSections.inicio}>
       <Text style={[styles.greeting, textColor]}>Hola {user?.name}</Text>
+      {user && (
+        <HomeReadingGoal key={user.id} goal={activity.data?.daily_page_goal ?? user.daily_page_goal}
+          pages={activity.data?.pages_today} loading={activity.isPending} onSave={changeReadingGoal} />
+      )}
       {books && (
         <>
           <ReadingProgress entry={reading} isDark={isDark} />
@@ -137,7 +144,7 @@ export default function HomeScreen() {
           </View>
         </>
       )}
-      <HomeReadingActivity userId={user?.id} reading={reading} emptyLibrary={books?.length === 0} />
+      <HomeReadingActivity activity={activity} reading={reading} emptyLibrary={books?.length === 0} />
       <View style={styles.headingRow}>
         <Text accessibilityRole="header" style={[styles.heading, textColor]}>Mis libros</Text>
         <Link href={libraryHref()} style={styles.libraryAction} asChild>
